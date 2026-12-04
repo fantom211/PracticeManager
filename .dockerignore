@@ -6,6 +6,7 @@
 artifacts
 docs
 frontend
+teacher-frontend
 tools
 
 # Build output

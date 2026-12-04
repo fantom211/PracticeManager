@@ -1,11 +1,26 @@
-# PracticeManager — личный кабинет студента
+# PracticeManager — портал практики (студент + преподаватель)
 
-Прототип информационной системы управления производственной практикой студента.
-Состоит из ASP.NET Core 8 Minimal API (PostgreSQL, EF Core, OpenXML) и
-Next.js 16 App Router интерфейса на русском языке.
+Прототип информационной системы управления производственной практикой.
+Состоит из:
 
-Авторизация намеренно отсутствует: приложение всегда работает от имени одного
-демонстрационного студента.
+- **студенческий кабинет** — ASP.NET Core 8 Minimal API (PostgreSQL, EF Core, OpenXML) + Next.js 16 App Router;
+- **кабинет преподавателя** — отдельный Next.js фронтенд (`teacher-frontend/`) и Staff API (`PracticeManager.Staff.Api`, исходники в `../teacher/PracticeManager`).
+
+В студенческом кабинете авторизация намеренно отсутствует (всегда один демо-студент).
+Кабинет преподавателя использует JWT-вход Staff API (роль `teacher`).
+
+## Порты (Docker Compose)
+
+| Сервис | URL |
+|---|---|
+| **Студенческий фронтенд** | **http://localhost:3000** |
+| Студенческий API | http://localhost:5080/api |
+| **Фронтенд преподавателя** | **http://localhost:3001** |
+| Teacher API (Staff API) | http://localhost:5081/api/v1 |
+| Swagger Teacher API | http://localhost:5081/swagger |
+
+Порты можно изменить в `.env` (`FRONTEND_PORT`, `BACKEND_PORT`,
+`TEACHER_FRONTEND_PORT`, `TEACHER_BACKEND_PORT`).
 
 ## Что реализовано
 
@@ -25,7 +40,9 @@ Next.js 16 App Router интерфейса на русском языке.
 Для запуска через Docker (рекомендуется для демонстрации):
 
 - Docker Desktop (Windows/macOS) или Docker Engine с Docker Compose v2;
-- свободные порты `3000` и `5080` (можно изменить в `.env`).
+- свободные порты `3000`, `5080`, `3001`, `5081` (можно изменить в `.env`);
+- рядом с репозиторием должен лежать исходный код Staff API:
+  `../teacher/PracticeManager` (папка `C:\dev\opencode\teacher\PracticeManager`).
 
 Для локальной разработки без Docker:
 
@@ -42,17 +59,30 @@ cd PracticeManager
 docker compose up --build -d
 ```
 
-Откройте **http://localhost:3000** — приложение откроется на `/dashboard`.
+Откройте:
 
-При первом запуске Docker скачает образы, соберёт backend и frontend, создаст
-PostgreSQL, применит миграции EF Core и заполнит демо-данные.
+- **http://localhost:3000** — кабинет студента (`/` → `/dashboard`);
+- **http://localhost:3001** — кабинет преподавателя (`/` → `/teacher/dashboard`, при отсутствии входа — `/login`).
+
+Вход преподавателя (демо-учётка Staff API): **teacher@example.com** / **Teacher123!**
+
+При первом запуске Docker скачает образы, соберёт оба backend и оба frontend,
+создаст PostgreSQL, применит миграции EF Core и заполнит демо-данные.
+Teacher API автоматически применяет свои миграции через EF `migrations bundle`
+перед стартом.
 
 ```bash
 docker compose ps
 docker compose logs -f backend
+docker compose logs -f teacher-api
 docker compose down          # сохранить данные
 docker compose down -v       # полный сброс
 ```
+
+> В compose два независимых PostgreSQL-сервиса: `db` (студенческий backend) и
+> `teacher-db` (Staff API). Это вынужденно: миграции обоих backend создают
+> одинаковые таблицы (`students`, `practices`, `documents`, …), поэтому они не
+> могут владеть одной физической базой. Наружу базы не публикуются.
 
 ## Локальная разработка без Docker
 
@@ -81,11 +111,14 @@ Frontend проксирует `/api/:path*` на backend. Адрес backend з�
 
 | Сервис | URL |
 |---|---|
-| Frontend | http://localhost:3000 (`/` → `/dashboard`) |
-| Backend API | http://localhost:5080/api |
-| Health check | http://localhost:5080/health |
-| Swagger UI | http://localhost:5080/swagger (только Development) |
-| PostgreSQL в Docker | `db:5432`, наружу не публикуется |
+| Студенческий frontend | http://localhost:3000 (`/` → `/dashboard`) |
+| Студенческий backend | http://localhost:5080/api |
+| Student API health | http://localhost:5080/health |
+| Student API Swagger | http://localhost:5080/swagger (только Development) |
+| Фронтенд преподавателя | http://localhost:3001 (`/` → `/teacher/dashboard`) |
+| Teacher API | http://localhost:5081/api/v1 |
+| Teacher API Swagger | http://localhost:5081/swagger |
+| PostgreSQL в Docker | `db:5432` и `teacher-db:5432`, наружу не публикуются |
 
 ## Демо-данные
 
@@ -158,6 +191,43 @@ Frontend проксирует `/api/:path*` на backend. Адрес backend з�
 - `/documents/[id]` и `/documents/[id]/fill` — просмотр/заполнение документа (сохранены).
 - `/documents`, `/templates`, `/tasks`, `/notifications`, `/profile`, `/practice` — сохранённые рабочие маршруты.
 
+## Кабинет преподавателя
+
+Отдельное приложение в `teacher-frontend/`, интегрированное с реальным
+**PracticeManager.Staff.Api** из `../teacher/PracticeManager`.
+
+- **URL:** http://localhost:3001 (Docker) или http://localhost:3100 при локальном запуске.
+- **Вход:** `teacher@example.com` / `Teacher123!` (демо-учётка Staff API).
+- **Аутентификация:** JWT Staff API. Токен хранится в httpOnly-cookie `teacher_token`;
+  same-origin прокси `teacher-frontend/src/app/api/[...path]/route.ts` подставляет
+  `Authorization: Bearer` и проксирует запросы к `teacher-api:8080`.
+- **Backend:** http://localhost:5081 (`/api/v1`, Swagger `/swagger`).
+
+Экраны:
+
+- `/teacher/dashboard` — рабочий стол: практики, документы на проверке, проблемные этапы, сроки;
+- `/teacher/practices` — практики преподавателя; `/teacher/practices/{id}` — карточка практики;
+- `/teacher/practices/{id}/students` — студенты; `/teacher/practices/{id}/students/{participantId}` — карточка студента (этапы, задания, аттестация);
+- `/teacher/documents` — документы; `/teacher/documents/{id}` — проверка, версии, история, приём/возврат;
+- `/teacher/assignments` — задания; `/teacher/notifications`, `/teacher/progress`, `/teacher/profile`.
+
+Что уже работает через реальный API: дашборд, практики, участники, этапы,
+документы и проверка (`accept`/`return`), задания (`review`, комментарий),
+аттестация, профиль. Отсутствующие в Staff API функции — заглушки, их контракты
+описаны в [`apiforback.md`](apiforback.md) (уведомления преподавателя,
+произвольные комментарии к документам, смена статуса задания и др.).
+
+Локальный запуск без Docker (Staff API на `http://localhost:5081`):
+
+```bash
+cd teacher-frontend
+npm install
+npm run dev -- --webpack   # http://localhost:3000 (или -p 3100 при занятом порту)
+```
+
+Если `node_modules` — junction на `../frontend/node_modules`, используйте
+`--webpack`: Turbopack требует собственный `node_modules` внутри проекта.
+
 ## Модель данных (ключевые изменения)
 
 Новые сущности/связи:
@@ -203,9 +273,12 @@ npm run lint
 
 ## Известные ограничения
 
-- Нет аутентификации, ролей, кабинетов преподавателя/администратора/организации.
+- Студенческий кабинет работает без аутентификации; кабинет преподавателя использует JWT Staff API.
+- Teacher API — отдельный сервис из `../teacher/PracticeManager` (не входит в этот репозиторий); Docker-сборка требует эту папку рядом.
+- Уведомления преподавателя, произвольные комментарии к документам и часть агрегатов — заглушки фронтенда, см. `apiforback.md`.
+- Базы студенческого и преподавательского backend раздельные (конфликт миграций), поэтому данные между кабинетами не синхронизируются.
 - Статусы печати/физической сдачи и принятия документов управляются не студентом (в прототипе задаются данными/seed/будущими ролями).
 - PDF принимается только как загруженная версия; генерируются DOCX.
 - Демо-даты фиксированы (март–апрель 2027), поэтому «просрочено/скоро» зависит от текущей даты.
-- Хранилище файлов — локальная папка `backend/PracticeManager.Api/Storage/documents` или Docker volume.
+- Хранилище файлов — локальная папка `backend/PracticeManager.Api/Storage/documents` или Docker volume `storage` (у преподавателя — `teacher_storage`).
 - В средах с включённым Windows Smart App Control запуск свежесобранных локальных `.dll` через `dotnet`/`dotnet test` может блокироваться; в этом случае используйте Docker/CI или доверенную среду выполнения.

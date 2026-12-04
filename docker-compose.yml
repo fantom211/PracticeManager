@@ -1,4 +1,5 @@
 services:
+  # ---------------------------------------------------------------- student DB
   db:
     image: postgres:16-alpine
     environment:
@@ -14,6 +15,7 @@ services:
       retries: 12
     restart: unless-stopped
 
+  # ---------------------------------------------------------------- student API
   backend:
     build:
       context: .
@@ -40,6 +42,7 @@ services:
       start_period: 30s
     restart: unless-stopped
 
+  # ------------------------------------------------------------- student frontend
   frontend:
     build:
       context: ./frontend
@@ -63,6 +66,82 @@ services:
       start_period: 20s
     restart: unless-stopped
 
+  # ----------------------------------------------------------------- teacher DB
+  # Kept separate from the student DB: both backends ship their own EF Core
+  # migrations that create the same tables (students, practices, documents, ...),
+  # so they cannot own one physical database. Each service migrates its own DB.
+  teacher-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${TEACHER_POSTGRES_DB:-practice_portal_staff}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - teacher_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${TEACHER_POSTGRES_DB:-practice_portal_staff}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  # ----------------------------------------------------------------- teacher API
+  # Source lives outside this repository: ../teacher/PracticeManager
+  # (PracticeManager.Staff.Api). The Dockerfile is kept here and referenced via
+  # the external build context.
+  teacher-api:
+    build:
+      context: ../teacher/PracticeManager
+      dockerfile: ../../PracticeManager/teacher-api.Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      urls: http://+:8080
+      ConnectionStrings__Default: "Host=teacher-db;Port=5432;Database=${TEACHER_POSTGRES_DB:-practice_portal_staff};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres}"
+      Jwt__Key: ${TEACHER_JWT_KEY:-development-only-key-change-me-1234567890}
+      Storage__Root: /app/Storage
+      Templates__Root: /app/templates
+    ports:
+      - "${TEACHER_BACKEND_PORT:-5081}:8080"
+    volumes:
+      - teacher_storage:/app/Storage
+    depends_on:
+      teacher-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 60s
+    restart: unless-stopped
+
+  # ------------------------------------------------------------ teacher frontend
+  teacher-frontend:
+    build:
+      context: ./teacher-frontend
+      args:
+        BACKEND_URL: http://teacher-api:8080
+    environment:
+      BACKEND_URL: http://teacher-api:8080
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+      NEXT_TELEMETRY_DISABLED: "1"
+    ports:
+      - "${TEACHER_FRONTEND_PORT:-3001}:3000"
+    depends_on:
+      teacher-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
 volumes:
   pgdata:
   storage:
+  teacher_pgdata:
+  teacher_storage:
