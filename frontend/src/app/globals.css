@@ -90,6 +90,11 @@ a {
 }
 
 /* ---------- Typography ---------- */
+.internship-navigation [role="tab"][aria-selected="true"] {
+  background: var(--primary);
+  color: #fff;
+}
+
 .page-title {
   margin: 0;
   font-size: 28px;
@@ -469,6 +474,15 @@ a {
 .docx-host {
   min-height: 0;
   width: 100%;
+}
+
+.docx-host > section {
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
+}
+
+.docx-host > section + section {
+  margin-top: 16px;
 }
 
 .docx-host > svg {

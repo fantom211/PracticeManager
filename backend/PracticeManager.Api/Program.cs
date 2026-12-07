@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Diagnostics;
 using PracticeManager.Api.Data;
 using PracticeManager.Api.Data.Seed;
 using PracticeManager.Api.Features.Documents;
+using PracticeManager.Api.Features.Integrations;
 using PracticeManager.Api.Features.Notifications;
 using PracticeManager.Api.Features.Practices;
 using PracticeManager.Api.Features.Profile;
@@ -11,6 +12,7 @@ using PracticeManager.Api.Features.Workspace;
 using PracticeManager.Api.Middleware;
 using PracticeManager.Api.Services;
 using PracticeManager.Api.Services.DocumentGeneration;
+using PracticeManager.Api.Services.ExternalApis;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -36,6 +38,24 @@ builder.Services.AddSingleton<FileStorage>();
 builder.Services.AddSingleton<DocxTemplateRenderer>();
 builder.Services.AddSingleton<DocumentStatusPolicy>();
 builder.Services.AddScoped<DemoDataSeeder>();
+builder.Services.AddScoped<ExternalWorkspaceSynchronizer>();
+builder.Services.AddHostedService<StudentOutboxDispatcher>();
+builder.Services.AddSingleton<StaffAccessToken>();
+builder.Services.AddScoped<StaffApiTransport>();
+builder.Services.AddScoped<MissingStaffApiStubs>();
+builder.Services.AddScoped<StaffSnapshotAdapter>();
+builder.Services.AddHttpClient("StaffApi", (sp, http) =>
+{
+    var address = sp.GetRequiredService<IConfiguration>()["ExternalApis:Staff:BaseUrl"] ?? "http://127.0.0.1:5081/";
+    http.BaseAddress = new Uri(address.TrimEnd('/') + "/");
+    http.Timeout = TimeSpan.FromSeconds(10);
+});
+builder.Services.AddHttpClient<AcademicApiClient>((sp, http) =>
+    ExternalApiHttp.Configure(http, sp.GetRequiredService<IConfiguration>(), "Academic"))
+    .ConfigurePrimaryHttpMessageHandler(sp => ExternalHandler(sp, "Academic"));
+builder.Services.AddHttpClient<TeacherApiClient>((sp, http) =>
+    ExternalApiHttp.Configure(http, sp.GetRequiredService<IConfiguration>(), "Teacher"))
+    .ConfigurePrimaryHttpMessageHandler(sp => ExternalHandler(sp, "Teacher"));
 
 const string CorsPolicy = "StudentFrontend";
 builder.Services.AddCors(options =>
@@ -53,6 +73,7 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseCors(CorsPolicy);
+app.UseMiddleware<ExternalApisMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {
@@ -68,10 +89,22 @@ app.MapDocumentsEndpoints();
 app.MapTasksEndpoints();
 app.MapNotificationsEndpoints();
 app.MapWorkspaceEndpoints();
+app.MapIntegrationStubs();
 
 await InitializeDatabaseAsync(app);
 
 app.Run();
+
+static HttpMessageHandler ExternalHandler(IServiceProvider services, string name)
+{
+    var mode = services.GetRequiredService<IConfiguration>()[$"ExternalApis:{name}:Mode"] ?? "Stub";
+    if (mode == "Staff") return new StaffApiAdapterHandler(services.GetRequiredService<IServiceScopeFactory>(), name,
+        services.GetRequiredService<ILogger<StaffApiAdapterHandler>>());
+    return mode == "Stub"
+        ? new ExternalApiStubHandler(services.GetRequiredService<IServiceScopeFactory>(), name,
+            services.GetRequiredService<ILogger<ExternalApiStubHandler>>())
+        : new HttpClientHandler();
+}
 
 static async System.Threading.Tasks.Task InitializeDatabaseAsync(WebApplication app)
 {

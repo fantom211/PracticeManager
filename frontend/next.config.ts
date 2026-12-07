@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
-const backendUrl = (process.env.BACKEND_URL ?? "http://localhost:5080").replace(/\/+$/, "");
+const backendUrl = (process.env.BACKEND_URL ?? "http://127.0.0.1:5080").replace(
+  /\/+$/,
+  "",
+);
 
 const nextConfig: NextConfig = {
   output: "standalone",
@@ -10,12 +13,14 @@ const nextConfig: NextConfig = {
     return [{ source: "/", destination: "/dashboard", permanent: false }];
   },
   async rewrites() {
-    return [
-      {
-        source: "/api/:path*",
-        destination: `${backendUrl}/api/:path*`,
-      },
-    ];
+    return {
+      fallback: [
+        {
+          source: "/api/:path*",
+          destination: `${backendUrl}/api/:path*`,
+        },
+      ],
+    };
   },
   turbopack: {
     rules: {

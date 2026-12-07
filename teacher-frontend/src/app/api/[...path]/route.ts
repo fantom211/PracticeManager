@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
+import { staffApiStub } from "@/lib/staff-api-stubs";
 
 /**
  * Same-origin proxy to the Staff API (PracticeManager.Staff.Api).
@@ -22,6 +23,8 @@ const forwardedResponseHeaders = [
 async function proxy(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const { path } = await context.params;
   const normalized = path.join("/");
+  const stub = staffApiStub(normalized, request.method);
+  if (stub) return stub;
 
   if (normalized === "v1/auth/logout") {
     return new Response(null, {

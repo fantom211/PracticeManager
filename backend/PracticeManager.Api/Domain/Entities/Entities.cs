@@ -169,6 +169,7 @@ public class PracticeStage
     public DateOnly? PlannedStart { get; set; }
     public DateOnly? PlannedEnd { get; set; }
     public int PlannedHours { get; set; }
+    public bool IsArchived { get; set; }
 }
 
 public class PracticeParticipant

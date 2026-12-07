@@ -5,7 +5,7 @@ import { QueryProvider } from "@/components/QueryProvider";
 import { ToastProvider } from "@/components/ToastProvider";
 
 export const metadata: Metadata = {
-  title: "Личный кабинет студента — Производственная практика",
+  title: "Практика — Управление практической подготовкой",
   description:
     "Информационная система управления практикой студента: практика, документы, задания и уведомления.",
 };

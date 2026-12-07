@@ -27,6 +27,17 @@ services:
       Storage__Root: /app/Storage/documents
       Templates__Root: /app/templates
       Cors__AllowedOrigins__0: "http://localhost:${FRONTEND_PORT:-3000}"
+      ExternalApis__Academic__Mode: "${ACADEMIC_API_MODE:-Stub}"
+      ExternalApis__Academic__BaseUrl: "${ACADEMIC_API_URL:-http://academic-api:8080/}"
+      ExternalApis__Academic__BearerToken: "${ACADEMIC_API_TOKEN:-}"
+      ExternalApis__Teacher__Mode: "${TEACHER_API_MODE:-Stub}"
+      ExternalApis__Teacher__BaseUrl: "${TEACHER_API_URL:-http://teacher-api:8080/}"
+      ExternalApis__Teacher__BearerToken: "${TEACHER_API_TOKEN:-}"
+      ExternalApis__Staff__BaseUrl: "${STAFF_API_URL:-http://teacher-api:8080/}"
+      ExternalApis__Staff__BearerToken: "${STAFF_API_TOKEN:-}"
+      ExternalApis__Staff__Email: "${STAFF_API_EMAIL:-}"
+      ExternalApis__Staff__Password: "${STAFF_API_PASSWORD:-}"
+      ExternalApis__Staff__BindingsJson: "${STAFF_API_BINDINGS_JSON:-}"
     ports:
       - "${BACKEND_PORT:-5080}:8080"
     volumes:
@@ -50,11 +61,16 @@ services:
         BACKEND_URL: http://backend:8080
     environment:
       BACKEND_URL: http://backend:8080
+      STAFF_FRONTEND_API_MODE: "${STAFF_FRONTEND_API_MODE:-mock}"
+      STAFF_BACKEND_URL: "${STAFF_BACKEND_URL:-http://teacher-api:8080}"
+      STAFF_MOCK_STORE: /app/.next/cache/staff-demo.json
       PORT: "3000"
       HOSTNAME: "0.0.0.0"
       NEXT_TELEMETRY_DISABLED: "1"
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
+    volumes:
+      - staff_frontend_data:/app/.next/cache
     depends_on:
       backend:
         condition: service_healthy
@@ -118,6 +134,7 @@ services:
 
   # ------------------------------------------------------------ teacher frontend
   teacher-frontend:
+    profiles: ["legacy-teacher-ui"]
     build:
       context: ./teacher-frontend
       args:
@@ -141,6 +158,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  staff_frontend_data:
   pgdata:
   storage:
   teacher_pgdata:

@@ -18,7 +18,6 @@ import type {
   TeacherStudentSummary,
   TeacherProfile,
 } from "./types";
-import { teacherNotificationsFixture } from "./teacherData";
 
 /* ------------------------------------------------------------------ */
 /* HTTP layer                                                          */
@@ -636,7 +635,10 @@ export const teacherApi = {
       awaitingReview,
       overdueStages,
       upcomingDeadlines,
-      notifications: teacherNotificationsFixture,
+      notifications: await teacherApi.notifications().catch((error: unknown) => {
+        if (error instanceof ApiRequestError && (error.status === 404 || error.status === 501)) return [];
+        throw error;
+      }),
     };
   },
 
@@ -840,25 +842,17 @@ export const teacherApi = {
   },
 
   /**
-   * Stub: the Staff API has no free-form document comment endpoint (only
-   * accept/return reviews). See apiforback.md.
+   * Separate HTTP contract for comments; the explicit server stub returns 501
+   * until the Staff API implements persistence. See apiforprepod.md.
    */
   async addComment(
     documentId: string,
     input: { kind: TeacherCommentDto["kind"]; summary: string; fullText?: string; versionNumber?: number },
   ): Promise<TeacherCommentDto> {
-    void documentId;
-    return {
-      id: `stub-${Date.now()}`,
-      documentId,
-      versionNumber: input.versionNumber ?? null,
-      authorName: "Преподаватель",
-      authorRole: "Преподаватель",
-      kind: input.kind,
-      summary: input.summary,
-      fullText: input.fullText ?? input.summary,
-      createdAt: new Date().toISOString(),
-    };
+    return request<TeacherCommentDto>(`/api/v1/documents/${documentId}/comments`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
   },
 
   async acceptDocument(documentId: string, comment?: string | null): Promise<{ ok: boolean }> {
@@ -880,8 +874,7 @@ export const teacherApi = {
   },
 
   /**
-   * The Staff API only supports accept/return reviews. Other status changes are
-   * a local stub (documented in apiforback.md).
+   * Reviews and other status changes use separate HTTP contracts.
    */
   async setTaskStatus(taskId: string, status: string): Promise<{ ok: boolean }> {
     if (status === "accepted" || status === "returned") {
@@ -891,6 +884,11 @@ export const teacherApi = {
           decision: status === "accepted" ? "accept" : "return",
           comment: status === "accepted" ? undefined : "Возвращено преподавателем.",
         }),
+      });
+    } else {
+      await request<unknown>(`/api/v1/tasks/${taskId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
       });
     }
     resetContext();
@@ -925,17 +923,15 @@ export const teacherApi = {
   },
 
   async notifications(): Promise<TeacherNotificationItem[]> {
-    // Stub: the Staff API does not expose teacher notifications. See apiforback.md.
-    return teacherNotificationsFixture;
+    return request<TeacherNotificationItem[]>("/api/v1/notifications");
   },
 
   async markNotificationRead(id: string): Promise<{ ok: boolean }> {
-    void id;
-    return { ok: true };
+    return request<{ ok: boolean }>(`/api/v1/notifications/${id}/read`, { method: "POST" });
   },
 
   async markAllNotificationsRead(): Promise<{ ok: boolean }> {
-    return { ok: true };
+    return request<{ ok: boolean }>("/api/v1/notifications/read-all", { method: "POST" });
   },
 
   async assignments(): Promise<TeacherAssignmentItem[]> {

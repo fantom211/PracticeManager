@@ -12,7 +12,9 @@ public enum DocumentTransitionTrigger
 {
     Generate,
     Upload,
-    Submit
+    Submit,
+    Accept,
+    Return
 }
 
 /// <summary>
@@ -29,6 +31,8 @@ public class DocumentStatusPolicy
             (DocumentStatus.Draft, DocumentTransitionTrigger.Generate) => DocumentStatus.Draft,
             (DocumentStatus.Draft, DocumentTransitionTrigger.Upload) => DocumentStatus.Draft,
             (DocumentStatus.Draft, DocumentTransitionTrigger.Submit) => DocumentStatus.Submitted,
+            (DocumentStatus.Submitted, DocumentTransitionTrigger.Accept) => DocumentStatus.Accepted,
+            (DocumentStatus.Submitted, DocumentTransitionTrigger.Return) => DocumentStatus.Returned,
             (DocumentStatus.Returned, DocumentTransitionTrigger.Generate) => DocumentStatus.Draft,
             (DocumentStatus.Returned, DocumentTransitionTrigger.Upload) => DocumentStatus.Draft,
             _ => throw new DocumentStatusConflictException(DescribeRejection(current, trigger))

@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { BriefcaseBusiness, CheckCircle2 } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { InternshipPanel } from "@/components/InternshipPanel";
 import { Card, EmptyState, ErrorState, PageHeader, SkeletonCard, StatusPill } from "@/components/ui";
@@ -27,6 +27,18 @@ function kindRank(kind: string) {
 
 export function InternshipsView() {
   const searchParams = useSearchParams();
+  const participantParam = searchParams.get("participantId");
+
+  return (
+    <InternshipsContent
+      key={participantParam ?? "default"}
+      initialParticipant={participantParam}
+    />
+  );
+}
+
+function InternshipsContent({ initialParticipant }: { initialParticipant: string | null }) {
+  const router = useRouter();
   const query = useQuery({ queryKey: queryKeys.internships, queryFn: api.internships });
 
   const groups = useMemo<Group[]>(() => {
@@ -47,13 +59,11 @@ export function InternshipsView() {
     return base;
   }, [query.data]);
 
-  const initialParticipant = searchParams.get("participantId");
   const [selectedId, setSelectedId] = useState<string | null>(initialParticipant);
-  const [activeModule, setActiveModule] = useState<string | null>(null);
+  const [selectedStageId, setSelectedStageId] = useState<string | null>(null);
 
   const selectedGroup =
     groups.find((group) => group.internships.some((item) => item.participantId === selectedId)) ??
-    groups.find((group) => group.code === activeModule) ??
     groups.find((group) => group.internships.some((item) => item.status === "inProgress")) ??
     groups[0];
 
@@ -68,7 +78,6 @@ export function InternshipsView() {
     practices.find((item) => item.participantId === selectedId) ??
     practices.find((item) => item.status === "inProgress") ??
     practices[0];
-  const [selectedStageId, setSelectedStageId] = useState<string | null>(null);
   const detailQuery = useQuery({
     queryKey: queryKeys.internshipDetail(selectedPractice?.participantId ?? "none"),
     queryFn: () => api.internshipDetail(selectedPractice!.participantId),
@@ -80,12 +89,22 @@ export function InternshipsView() {
     detailQuery.data?.stages[0]?.id ??
     null;
 
+  const selectPractice = (participantId: string) => {
+    setSelectedId(participantId);
+    setSelectedStageId(null);
+    router.replace(`/internships?participantId=${participantId}`, { scroll: false });
+  };
+
   const chooseModule = (group: Group) => {
-    setActiveModule(group.code);
     const next =
       group.internships.find((item) => item.status === "inProgress") ?? group.internships[0];
-    setSelectedId(next?.participantId ?? null);
+    if (next) {
+      selectPractice(next.participantId);
+      return;
+    }
+    setSelectedId(null);
     setSelectedStageId(null);
+    router.replace("/internships", { scroll: false });
   };
 
   if (query.isError) {
@@ -119,8 +138,8 @@ export function InternshipsView() {
         </Card>
       ) : (
         <>
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Профессиональные модули">
+          <div className="internship-navigation flex w-max max-w-full flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-1 rounded-xl border border-line bg-white/70 px-3 py-2" role="tablist" aria-label="Профессиональные модули">
               {groups.map((group) => (
                 <button
                   key={group.code}
@@ -131,7 +150,7 @@ export function InternshipsView() {
                   className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors ${
                     selectedGroup?.code === group.code
                       ? "bg-primary text-white"
-                      : "bg-neutral-soft text-muted hover:bg-line hover:text-ink"
+                       : "text-muted hover:bg-neutral-soft hover:text-ink"
                   }`}
                 >
                   {group.code === "other" ? group.name : group.code}
@@ -144,54 +163,68 @@ export function InternshipsView() {
             </div>
 
             {selectedGroup && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white/70 px-3 py-2">
-                <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Этапы практики">
-                  {practices.map((practice) => {
-                    const active = selectedPractice?.participantId === practice.participantId;
-                    return (
-                      <button
-                        key={practice.participantId}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => { setSelectedId(practice.participantId); setSelectedStageId(null); }}
-                        className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-colors ${
-                          active
-                            ? "bg-primary-soft text-primary"
-                            : "text-muted hover:bg-neutral-soft hover:text-ink"
-                        }`}
-                      >
-                        <StageDot status={practice.status} />
-                        {practice.practiceCode}
-                      </button>
-                    );
-                  })}
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white/70 px-3 py-2">
+                  <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Практики модуля">
+                    {practices.map((practice) => {
+                      const active = selectedPractice?.participantId === practice.participantId;
+                      return (
+                        <button
+                          key={practice.participantId}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => selectPractice(practice.participantId)}
+                          className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors ${
+                            active
+                              ? "bg-primary text-white"
+                              : "text-muted hover:bg-neutral-soft hover:text-ink"
+                          }`}
+                        >
+                          <StageDot status={practice.status} />
+                          {practice.practiceCode}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {selectedGroup.completed && <StatusPill label="Модуль завершён" tone="success" />}
                 </div>
-                {selectedGroup.completed && <StatusPill label="Модуль завершён" tone="success" />}
+
+                {selectedPractice && detailQuery.data?.stages && detailQuery.data.stages.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white/70 px-3 py-2">
+                    <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Этапы выбранной практики">
+                      {detailQuery.data.stages.map((stage) => {
+                        const active = activeStageId === stage.id;
+                        return (
+                          <button
+                            key={stage.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={active}
+                            onClick={() => setSelectedStageId(stage.id)}
+                            className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors ${
+                              active
+                                ? "bg-primary text-white"
+                                : "text-muted hover:bg-neutral-soft hover:text-ink"
+                            }`}
+                          >
+                            {selectedPractice.practiceCode}.{stage.order}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <StatusPill
+                      label={selectedPractice.statusLabel}
+                      tone={participantTone(selectedPractice.status)}
+                    />
+                  </div>
+                )}
               </div>
             )}
           </div>
 
           {selectedPractice ? (
-            <div className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
-                <span className="font-semibold text-ink">
-                  {selectedGroup?.code} · {selectedPractice.practiceCode}
-                </span>
-                <StatusPill label={selectedPractice.statusLabel} tone={participantTone(selectedPractice.status)} />
-                <span>{selectedPractice.practiceName}</span>
-              </div>
-              {detailQuery.data?.stages && detailQuery.data.stages.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 rounded-xl border border-line bg-white/70 px-3 py-2" role="tablist" aria-label="Этапы выбранной практики">
-                  {detailQuery.data.stages.map((stage) => (
-                    <button key={stage.id} type="button" role="tab" aria-selected={activeStageId === stage.id} onClick={() => setSelectedStageId(stage.id)} className={`rounded-lg px-3 py-1.5 text-[12px] font-semibold ${activeStageId === stage.id ? "bg-primary-soft text-primary" : "text-muted hover:bg-neutral-soft hover:text-ink"}`}>
-                      {selectedPractice.practiceCode}.{stage.order}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <InternshipPanel participantId={selectedPractice.participantId} stageId={activeStageId ?? undefined} />
-            </div>
+            <InternshipPanel participantId={selectedPractice.participantId} stageId={activeStageId ?? undefined} />
           ) : (
             <Card>
               <EmptyState icon={BriefcaseBusiness} title="В этом модуле пока нет практик" />

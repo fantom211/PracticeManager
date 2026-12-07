@@ -22,6 +22,20 @@ namespace PracticeManager.Api.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("PracticeManager.Api.Domain.Entities.StudentOutboxMessage", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<string>("Payload").IsRequired().HasColumnType("jsonb");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("timestamp with time zone");
+                    b.Property<DateTimeOffset?>("DeliveredAt").HasColumnType("timestamp with time zone");
+                    b.Property<DateTimeOffset>("NextAttemptAt").HasColumnType("timestamp with time zone");
+                    b.Property<int>("Attempts").HasColumnType("integer");
+                    b.Property<string>("LastError").HasColumnType("text");
+                    b.HasKey("Id");
+                    b.HasIndex("DeliveredAt", "NextAttemptAt");
+                    b.ToTable("student_outbox_messages");
+                });
+
             modelBuilder.Entity("PracticeManager.Api.Domain.Entities.Assessment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -732,6 +746,8 @@ namespace PracticeManager.Api.Data.Migrations
 
                     b.Property<int>("PlannedHours")
                         .HasColumnType("integer");
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("boolean");
 
                     b.Property<DateOnly?>("PlannedStart")
                         .HasColumnType("date");

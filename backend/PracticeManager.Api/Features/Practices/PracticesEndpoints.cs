@@ -159,6 +159,7 @@ public static class PracticesEndpoints
         var practice = participant.Practice!;
 
         var stages = practice.Stages
+            .Where(s => !s.IsArchived)
             .OrderBy(s => s.Order)
             .Select(s =>
             {

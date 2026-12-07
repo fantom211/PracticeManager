@@ -65,6 +65,11 @@ public class DemoDataSeeder(AppDbContext db, IConfiguration configuration, FileS
         }
         else
         {
+            if (!configuration.GetValue<bool>("Demo:RefreshExistingData"))
+            {
+                logger.LogInformation("Demo data exists; preserving API-managed curriculum and teacher decisions.");
+                return;
+            }
             logger.LogInformation("Baseline demo data already present; ensuring revision rows.");
         }
 

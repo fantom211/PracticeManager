@@ -1,0 +1,501 @@
+export type Value =
+  | string
+  | number
+  | boolean
+  | null
+  | Value[]
+  | { [key: string]: Value };
+export type Row = { id: string; [key: string]: Value };
+export type Role = "admin" | "teacher";
+export type StaffUser = {
+  id: string;
+  email: string;
+  displayName: string;
+  role: Role;
+  teacherId: string | null;
+  mode?: string;
+};
+export type PageResult = {
+  items: Row[];
+  page: number;
+  pageSize: number;
+  total: number;
+};
+export type Field = {
+  key: string;
+  label: string;
+  type?:
+    | "text"
+    | "textarea"
+    | "number"
+    | "date"
+    | "email"
+    | "password"
+    | "checkbox"
+    | "multiselect"
+    | "select";
+  required?: boolean;
+  reference?: string;
+  options?: string[];
+};
+export type Resource = {
+  title: string;
+  singular: string;
+  columns: string[];
+  fields: Field[];
+  admin?: boolean;
+  readonly?: boolean;
+};
+
+export const statusLabels: Record<string, string> = {
+  draft: "Черновик",
+  planned: "Запланирована",
+  active: "Текущая",
+  completed: "Завершена",
+  cancelled: "Отменена",
+  assigned: "Назначено",
+  notStarted: "Не начато",
+  inProgress: "В процессе",
+  submitted: "На проверке",
+  accepted: "Принято",
+  returned: "Возвращено",
+  notUploaded: "Не загружено",
+  passed: "Зачтено",
+  failed: "Не зачтено",
+  notAssessed: "Не оценено",
+  onApproval: "На согласовании",
+  expired: "Истёк",
+  terminated: "Расторгнут",
+  archived: "В архиве",
+  required: "Требуется",
+  notSubmitted: "Не сдано",
+  admin: "Учебная часть",
+  teacher: "Преподаватель",
+};
+const name: Field = { key: "name", label: "Название", required: true };
+const contact: Field[] = [
+  { key: "phone", label: "Телефон" },
+  { key: "email", label: "Email", type: "email" },
+];
+const person: Field[] = [
+  { key: "lastName", label: "Фамилия", required: true },
+  { key: "firstName", label: "Имя", required: true },
+  { key: "middleName", label: "Отчество" },
+];
+const reference = (
+  key: string,
+  label: string,
+  resource: string,
+  required = true,
+): Field => ({ key, label, reference: resource, type: "select", required });
+export const resources: Record<string, Resource> = {
+  practices: {
+    title: "Практики",
+    singular: "Практика",
+    columns: ["name", "groupId", "teacherId", "startDate", "endDate", "status"],
+    fields: [
+      name,
+      reference("groupId", "Группа", "groups"),
+      {
+        key: "groupIds",
+        label: "Дополнительные группы",
+        reference: "groups",
+        type: "multiselect",
+      },
+      reference("teacherId", "Руководитель", "teachers"),
+      reference("practiceTypeId", "Вид практики", "practice-types"),
+      reference(
+        "curriculumPracticeId",
+        "Строка учебного плана",
+        "curriculum-practices",
+        false,
+      ),
+      {
+        key: "professionalModule",
+        label: "Профессиональный модуль",
+        required: true,
+      },
+      { key: "course", label: "Курс", type: "number", required: true },
+      { key: "hours", label: "Часы", type: "number", required: true },
+      { key: "startDate", label: "Начало", type: "date", required: true },
+      { key: "endDate", label: "Окончание", type: "date", required: true },
+    ],
+  },
+  students: {
+    title: "Студенты",
+    singular: "Студент",
+    admin: true,
+    columns: ["lastName", "firstName", "groupId", "studentNumber", "email"],
+    fields: [
+      ...person,
+      reference("groupId", "Группа", "groups"),
+      {
+        key: "studentNumber",
+        label: "Номер студенческого билета",
+        required: true,
+      },
+      { key: "fullNameDative", label: "ФИО в дательном падеже" },
+      { key: "fullNameGenitive", label: "ФИО в родительном падеже" },
+      ...contact,
+    ],
+  },
+  groups: {
+    title: "Группы",
+    singular: "Группа",
+    admin: true,
+    columns: ["name", "specialtyId", "admissionYear", "graduationYear"],
+    fields: [
+      name,
+      reference("specialtyId", "Специальность", "specialties"),
+      {
+        key: "admissionYear",
+        label: "Год поступления",
+        type: "number",
+        required: true,
+      },
+      {
+        key: "graduationYear",
+        label: "Год выпуска",
+        type: "number",
+        required: true,
+      },
+    ],
+  },
+  teachers: {
+    title: "Преподаватели",
+    singular: "Преподаватель",
+    admin: true,
+    columns: ["lastName", "firstName", "position", "phone", "email"],
+    fields: [...person, { key: "position", label: "Должность" }, ...contact],
+  },
+  specialties: {
+    title: "Специальности",
+    singular: "Специальность",
+    admin: true,
+    columns: ["code", "name", "qualification"],
+    fields: [
+      { key: "code", label: "Код", required: true },
+      name,
+      { key: "qualification", label: "Квалификация" },
+    ],
+  },
+  organizations: {
+    title: "Организации",
+    singular: "Организация",
+    columns: ["name", "inn", "actualAddress", "contactPerson", "phone"],
+    fields: [
+      name,
+      { key: "inn", label: "ИНН" },
+      { key: "ogrn", label: "ОГРН" },
+      { key: "legalAddress", label: "Юридический адрес", type: "textarea" },
+      { key: "actualAddress", label: "Фактический адрес", type: "textarea" },
+      { key: "contactPerson", label: "Контактное лицо" },
+      { key: "directorFullName", label: "ФИО руководителя" },
+      { key: "directorPosition", label: "Должность руководителя" },
+      ...contact,
+    ],
+  },
+  "curriculum-plans": {
+    title: "Учебные планы",
+    singular: "Учебный план",
+    admin: true,
+    columns: ["academicYear", "specialtyId", "admissionYear", "status"],
+    fields: [
+      { key: "academicYear", label: "Учебный год", required: true },
+      reference("specialtyId", "Специальность", "specialties"),
+      {
+        key: "admissionYear",
+        label: "Год набора",
+        type: "number",
+        required: true,
+      },
+      { key: "notes", label: "Примечание", type: "textarea" },
+    ],
+  },
+  "professional-modules": {
+    title: "Профессиональные модули",
+    singular: "Профессиональный модуль",
+    admin: true,
+    columns: ["code", "name", "specialtyId"],
+    fields: [
+      { key: "code", label: "Код ПМ", required: true },
+      name,
+      reference("specialtyId", "Специальность", "specialties"),
+    ],
+  },
+  "practice-types": {
+    title: "Виды практик",
+    singular: "Вид практики",
+    admin: true,
+    columns: ["name", "description"],
+    fields: [name, { key: "description", label: "Описание", type: "textarea" }],
+  },
+  "document-types": {
+    title: "Виды документов",
+    singular: "Вид документа",
+    admin: true,
+    columns: ["code", "name", "description"],
+    fields: [
+      { key: "code", label: "Код", required: true },
+      name,
+      { key: "description", label: "Описание", type: "textarea" },
+    ],
+  },
+  "practice-catalog": {
+    title: "Каталог практик",
+    singular: "Практика каталога",
+    admin: true,
+    columns: [
+      "name",
+      "professionalModuleId",
+      "practiceTypeId",
+      "semester",
+      "hours",
+    ],
+    fields: [
+      name,
+      reference("specialtyId", "Специальность", "specialties"),
+      reference(
+        "professionalModuleId",
+        "Профессиональный модуль",
+        "professional-modules",
+      ),
+      reference("practiceTypeId", "Вид практики", "practice-types"),
+      { key: "semester", label: "Семестр", type: "number", required: true },
+      { key: "hours", label: "Часы", type: "number", required: true },
+    ],
+  },
+  "document-requirements": {
+    title: "Требования к документам",
+    singular: "Требование к документу",
+    admin: true,
+    columns: ["practiceTypeId", "documentTypeId", "isRequired", "stageOrder"],
+    fields: [
+      reference("practiceTypeId", "Вид практики", "practice-types"),
+      reference("documentTypeId", "Вид документа", "document-types"),
+      { key: "isRequired", label: "Обязательный документ", type: "checkbox" },
+      {
+        key: "stageOrder",
+        label: "Порядок этапа",
+        type: "number",
+        required: true,
+      },
+    ],
+  },
+  tasks: {
+    title: "Задания",
+    singular: "Задание",
+    columns: ["title", "participantId", "deadline", "status"],
+    fields: [
+      { key: "title", label: "Задание", required: true },
+      reference("participantId", "Студент на практике", "participants"),
+      { key: "description", label: "Содержание", type: "textarea" },
+      { key: "deadline", label: "Срок сдачи", type: "date", required: true },
+    ],
+  },
+  documents: {
+    title: "Документы",
+    singular: "Документ",
+    columns: ["name", "participantId", "status", "dueDate", "printStatus"],
+    fields: [],
+    readonly: true,
+  },
+  contracts: {
+    title: "Договоры",
+    singular: "Договор",
+    admin: true,
+    columns: ["number", "organizationId", "startDate", "endDate", "status"],
+    fields: [
+      { key: "number", label: "Номер договора", required: true },
+      reference("organizationId", "Организация", "organizations"),
+      {
+        key: "startDate",
+        label: "Начало действия",
+        type: "date",
+        required: true,
+      },
+      {
+        key: "endDate",
+        label: "Окончание действия",
+        type: "date",
+        required: true,
+      },
+      { key: "notes", label: "Примечание", type: "textarea" },
+    ],
+  },
+  "document-templates": {
+    title: "Шаблоны документов",
+    singular: "Шаблон документа",
+    admin: true,
+    columns: ["name", "code", "version", "isActive"],
+    fields: [
+      name,
+      { key: "code", label: "Код шаблона", required: true },
+      reference("documentTypeId", "Вид документа", "document-types", false),
+      reference("practiceTypeId", "Вид практики", "practice-types", false),
+      { key: "professionalModule", label: "Профессиональный модуль" },
+    ],
+  },
+  notifications: {
+    title: "Уведомления",
+    singular: "Уведомление",
+    columns: ["title", "message", "createdAt", "isRead"],
+    fields: [],
+    readonly: true,
+  },
+  "audit-logs": {
+    title: "Журнал действий",
+    singular: "Действие",
+    admin: true,
+    columns: ["createdAt", "actor", "action", "entity", "entityId"],
+    fields: [],
+    readonly: true,
+  },
+};
+
+export const extraFields: Record<string, Field[]> = {
+  stages: [
+    { key: "order", label: "Порядок", type: "number", required: true },
+    { key: "description", label: "Описание", type: "textarea" },
+    {
+      key: "plannedHours",
+      label: "Плановые часы",
+      type: "number",
+      required: true,
+    },
+    { key: "plannedStart", label: "Начало", type: "date", required: true },
+    { key: "plannedEnd", label: "Окончание", type: "date", required: true },
+  ],
+  participants: [
+    reference("studentId", "Студент", "students"),
+    reference("organizationId", "Организация", "organizations", false),
+    { key: "externalSupervisorName", label: "Руководитель от организации" },
+    { key: "externalSupervisorPosition", label: "Должность руководителя" },
+    { key: "externalSupervisorPhone", label: "Телефон руководителя" },
+  ],
+  "curriculum-practices": [
+    name,
+    reference(
+      "professionalModuleId",
+      "Профессиональный модуль",
+      "professional-modules",
+    ),
+    reference("practiceTypeId", "Вид практики", "practice-types"),
+    { key: "course", label: "Курс", type: "number", required: true },
+    { key: "semester", label: "Семестр", type: "number", required: true },
+    { key: "hours", label: "Часы", type: "number", required: true },
+    { key: "plannedStart", label: "Начало", type: "date" },
+    { key: "plannedEnd", label: "Окончание", type: "date" },
+    { key: "sortOrder", label: "Порядок", type: "number", required: true },
+  ],
+  assessments: [
+    {
+      key: "grade",
+      label: "Оценка",
+      type: "select",
+      options: ["5", "4", "3", "2", "Зачёт"],
+    },
+    {
+      key: "result",
+      label: "Результат",
+      type: "select",
+      options: ["notAssessed", "passed", "failed"],
+      required: true,
+    },
+    { key: "assessedAt", label: "Дата", type: "date", required: true },
+    { key: "comment", label: "Комментарий", type: "textarea" },
+  ],
+};
+export const columnLabels: Record<string, string> = {
+  name: "Название",
+  title: "Название",
+  lastName: "Фамилия",
+  firstName: "Имя",
+  middleName: "Отчество",
+  groupId: "Группа",
+  specialtyId: "Специальность",
+  teacherId: "Руководитель",
+  practiceId: "Практика",
+  participantId: "Студент",
+  studentId: "Студент",
+  organizationId: "Организация",
+  studentNumber: "Номер билета",
+  status: "Статус",
+  printStatus: "Печать",
+  startDate: "Начало",
+  endDate: "Окончание",
+  plannedStart: "Начало",
+  plannedEnd: "Окончание",
+  dueDate: "Срок сдачи",
+  deadline: "Срок сдачи",
+  academicYear: "Учебный год",
+  admissionYear: "Год набора",
+  graduationYear: "Год выпуска",
+  email: "Email",
+  phone: "Телефон",
+  position: "Должность",
+  qualification: "Квалификация",
+  code: "Код",
+  inn: "ИНН",
+  actualAddress: "Адрес",
+  contactPerson: "Контактное лицо",
+  description: "Описание",
+  number: "Номер",
+  version: "Версия",
+  isActive: "Активен",
+  isRead: "Прочитано",
+  createdAt: "Дата",
+  actor: "Пользователь",
+  action: "Действие",
+  entity: "Раздел",
+  entityId: "Объект",
+  order: "Порядок",
+  plannedHours: "План, ч.",
+  completedHours: "Факт, ч.",
+  workDescription: "Выполненные работы",
+  date: "Дата",
+  supervisorMark: "Отметка",
+  hours: "Часы",
+  semester: "Семестр",
+  course: "Курс",
+  professionalModuleId: "ПМ",
+  practiceTypeId: "Вид практики",
+  sortOrder: "Порядок",
+  grade: "Оценка",
+  result: "Результат",
+  comment: "Комментарий",
+  fileName: "Файл",
+  versionNumber: "Версия",
+  decision: "Решение",
+  summary: "Комментарий",
+  fullText: "Текст",
+  kind: "Тип",
+  isRequired: "Обязательный",
+  documentTypeId: "Вид документа",
+  stageOrder: "Этап",
+  externalSupervisorName: "Руководитель от организации",
+  notes: "Примечание",
+};
+export const displayName = (row: Row) =>
+  String(
+    row.name ??
+      row.title ??
+      row.number ??
+      row.academicYear ??
+      ([row.lastName, row.firstName, row.middleName]
+        .filter(Boolean)
+        .join(" ") ||
+        row.id),
+  );
+export function text(value: Value | undefined): string {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "boolean") return value ? "Да" : "Нет";
+  if (Array.isArray(value)) return value.map(text).join(", ");
+  if (typeof value === "object")
+    return text(value.name ?? value.title ?? value.fullName);
+  if (typeof value === "string" && statusLabels[value])
+    return statusLabels[value];
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value))
+    return new Date(value).toLocaleDateString("ru-RU");
+  return String(value);
+}

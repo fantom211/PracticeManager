@@ -30,9 +30,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<DiaryEntry> DiaryEntries => Set<DiaryEntry>();
     public DbSet<Assessment> Assessments => Set<Assessment>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<StudentOutboxMessage> StudentOutboxMessages => Set<StudentOutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<StudentOutboxMessage>(e =>
+        {
+            e.ToTable("student_outbox_messages");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Payload).HasColumnType("jsonb").IsRequired();
+            e.HasIndex(x => new { x.DeliveredAt, x.NextAttemptAt });
+        });
         modelBuilder.Entity<Specialty>(e =>
         {
             e.ToTable("specialties");

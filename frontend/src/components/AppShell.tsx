@@ -163,6 +163,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
 
         <div className="sidebar-footer">
+          <Link href="/staff/login" className="nav-item"><GraduationCap size={18} aria-hidden="true"/><span>Кабинет сотрудника</span></Link>
           <button
             type="button"
             className="nav-item w-full"

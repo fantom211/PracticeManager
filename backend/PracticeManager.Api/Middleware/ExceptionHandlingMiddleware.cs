@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using PracticeManager.Api.Services;
+using PracticeManager.Api.Services.ExternalApis;
 
 namespace PracticeManager.Api.Middleware;
 
@@ -16,6 +17,7 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IE
 
         var (statusCode, title, detail) = exception switch
         {
+            ExternalApiException ex => (StatusCodes.Status502BadGateway, "Внешний сервис недоступен", ex.Message),
             DocumentStatusConflictException ex => (StatusCodes.Status409Conflict, "Конфликт статуса документа", ex.Message),
             FileValidationException ex => (StatusCodes.Status415UnsupportedMediaType, "Недопустимый файл", ex.Message),
             KeyNotFoundException ex => (StatusCodes.Status404NotFound, "Не найдено", ex.Message),

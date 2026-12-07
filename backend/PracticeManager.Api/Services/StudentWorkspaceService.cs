@@ -659,22 +659,10 @@ public static class StudentWorkspaceService
     private static List<StageRow> StageRows(PracticeParticipant participant, DateOnly today)
     {
         var practice = participant.Practice!;
-        var stages = practice.Stages.OrderBy(s => s.Order).ToList();
+        var stages = practice.Stages.Where(s => !s.IsArchived).OrderBy(s => s.Order).ToList();
         if (stages.Count == 0)
         {
-            var status = practice.Status switch
-            {
-                ParticipantStatus.Completed => StageStatus.Completed,
-                ParticipantStatus.InProgress => StageStatus.InProgress,
-                _ => StageStatus.NotStarted
-            };
-            var completedHours = status switch
-            {
-                StageStatus.Completed => practice.Hours,
-                StageStatus.InProgress => practice.Hours / 2,
-                _ => 0
-            };
-            return [new StageRow(practice.Id, 1, 0, 0, "Этап 1", null, practice.StartDate, practice.EndDate, practice.Hours, completedHours, status, practice.EndDate < today && status != StageStatus.Completed, VisibleDocuments(participant).Any(d => d.Status == DocumentStatus.Returned))];
+            return [];
         }
 
         return stages.Select(stage =>
