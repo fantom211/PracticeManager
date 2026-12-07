@@ -36,9 +36,9 @@ public class DocumentStatusPolicy
     }
 
     /// <summary>
-    /// Only a returned document can be removed by the student. Deletion is always a soft delete.
+    /// A document under review or returned for revision can be removed by the student. Deletion is always a soft delete.
     /// </summary>
-    public bool CanDelete(DocumentStatus status) => status == DocumentStatus.Returned;
+    public bool CanDelete(DocumentStatus status) => status is DocumentStatus.Submitted or DocumentStatus.Returned;
 
     public void EnsureCanDelete(DocumentStatus status)
     {

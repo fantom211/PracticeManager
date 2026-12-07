@@ -2,14 +2,15 @@
 
 import { DocumentRenderer } from "@/components/DocumentRenderer";
 import { Modal } from "@/components/Modal";
+import Link from "next/link";
 
 export interface DocumentPreviewDialogProps {
   open: boolean;
   onClose: () => void;
   previewUrl: string | null;
-  downloadUrl: string | null;
   fileName: string | null;
   version?: number | null;
+  templatesHref?: string;
   title?: string;
 }
 
@@ -18,9 +19,9 @@ export function DocumentPreviewDialog({
   open,
   onClose,
   previewUrl,
-  downloadUrl,
   fileName,
   version,
+  templatesHref = "/templates",
   title,
 }: DocumentPreviewDialogProps) {
   return (
@@ -32,10 +33,10 @@ export function DocumentPreviewDialog({
       panelClassName="flex h-[92vh] w-full max-w-[1400px] flex-col overflow-hidden rounded-2xl bg-white"
       headerClassName="flex shrink-0 items-center justify-between border-b border-line px-5 py-3"
       bodyClassName="min-h-0 flex-1 overflow-hidden p-0"
+      footer={<Link href={templatesHref} className="text-[13px] font-semibold text-primary hover:text-primary-hover">Перейти к шаблонам</Link>}
     >
       <DocumentRenderer
         previewUrl={previewUrl}
-        downloadUrl={downloadUrl}
         fileName={fileName}
         version={version}
         viewportTestId="document-preview-viewport"

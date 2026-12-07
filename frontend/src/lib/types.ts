@@ -383,6 +383,7 @@ export interface ProblemStageDto {
   practiceName: string;
   stageId: string;
   stageName: string;
+  documentName: string;
   reason: string;
   plannedEnd: string | null;
 }
@@ -395,6 +396,8 @@ export interface DashboardInternshipDto {
   organization: string;
   dateStart: string;
   dateEnd: string;
+  plannedHours: number;
+  completedHours: number;
   status: string;
   statusLabel: string;
   progressPercent: number;
@@ -402,6 +405,7 @@ export interface DashboardInternshipDto {
   stagesCompleted: number;
   stagesTotal: number;
   documentsAccepted: number;
+  documentsSubmitted: number;
   documentsTotal: number;
   outstandingCount: number;
   nextDeadline: DeadlineDto | null;

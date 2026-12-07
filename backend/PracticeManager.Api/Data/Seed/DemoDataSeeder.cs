@@ -451,6 +451,7 @@ public class DemoDataSeeder(AppDbContext db, IConfiguration configuration, FileS
         await EnsureModulePracticesAsync(studentId);
         await EnsureDemoPracticePeriodsAsync(studentId);
         await RemoveLegacyPracticeStagesAsync(studentId);
+        await EnsureStagePlanAsync(studentId);
         await EnsureDocumentRequirementsAsync(coverTypeId, assignmentTypeId, feedbackTypeId);
         await EnsureAssignmentsAsync(studentId);
         await EnsureWorkspaceDocumentsAsync(studentId, coverTypeId, assignmentTypeId, feedbackTypeId);
@@ -544,30 +545,17 @@ public class DemoDataSeeder(AppDbContext db, IConfiguration configuration, FileS
             modules[def.Code] = module;
         }
 
-        // The curriculum splits every module into separate educational (УП) and production (ПП)
-        // practices. ПМ.01 has three of each; the other modules have one of each.
+        // The curriculum contains exactly two practice types per professional module:
+        // one educational (УП) and one production (ПП). The three workflow stages belong
+        // to each concrete practice and are created separately below.
         var curriculumDefs = new[]
         {
-            (Module: "ПМ.01", Order: 1, Kind: "УП", Course: 2, Semester: 3, Hours: 36,
-                Name: "Учебная практика"),
-            (Module: "ПМ.01", Order: 2, Kind: "УП", Course: 2, Semester: 4, Hours: 36,
-                Name: "Учебная практика"),
-            (Module: "ПМ.01", Order: 3, Kind: "УП", Course: 3, Semester: 5, Hours: 36,
-                Name: "Учебная практика"),
-            (Module: "ПМ.01", Order: 4, Kind: "ПП", Course: 3, Semester: 5, Hours: 72,
-                Name: "Производственная практика (по профилю специальности)"),
-            (Module: "ПМ.01", Order: 5, Kind: "ПП", Course: 3, Semester: 6, Hours: 72,
-                Name: "Производственная практика (по профилю специальности)"),
-            (Module: "ПМ.01", Order: 6, Kind: "ПП", Course: 3, Semester: 6, Hours: 72,
-                Name: "Производственная практика (по профилю специальности)"),
-            (Module: "ПМ.02", Order: 1, Kind: "УП", Course: 2, Semester: 4, Hours: 36,
-                Name: "Учебная практика"),
-            (Module: "ПМ.02", Order: 2, Kind: "ПП", Course: 2, Semester: 3, Hours: 288,
-                Name: "Производственная практика (по профилю специальности)"),
-            (Module: "ПМ.03", Order: 1, Kind: "УП", Course: 3, Semester: 6, Hours: 36,
-                Name: "Учебная практика"),
-            (Module: "ПМ.03", Order: 2, Kind: "ПП", Course: 3, Semester: 6, Hours: 144,
-                Name: "Производственная практика (преддипломная)")
+            (Module: "ПМ.01", Order: 1, Kind: "УП", Course: 2, Semester: 3, Hours: 108, Name: "УП01"),
+            (Module: "ПМ.01", Order: 2, Kind: "ПП", Course: 3, Semester: 5, Hours: 216, Name: "ПП01"),
+            (Module: "ПМ.02", Order: 1, Kind: "УП", Course: 2, Semester: 4, Hours: 36, Name: "УП02"),
+            (Module: "ПМ.02", Order: 2, Kind: "ПП", Course: 2, Semester: 3, Hours: 288, Name: "ПП02"),
+            (Module: "ПМ.03", Order: 1, Kind: "УП", Course: 3, Semester: 6, Hours: 36, Name: "УП03"),
+            (Module: "ПМ.03", Order: 2, Kind: "ПП", Course: 3, Semester: 6, Hours: 144, Name: "ПП03")
         };
 
         var curriculumPractices = new List<CurriculumPractice>();
@@ -576,7 +564,9 @@ public class DemoDataSeeder(AppDbContext db, IConfiguration configuration, FileS
             var module = modules[def.Module];
             var practiceType = def.Kind == "УП" ? educationalType : productionType;
             var curriculumPractice = await db.CurriculumPractices
-                .FirstOrDefaultAsync(cp => cp.ProfessionalModuleId == module.Id && cp.Order == def.Order);
+                .Where(cp => cp.ProfessionalModuleId == module.Id && cp.PracticeTypeId == practiceType.Id)
+                .OrderBy(cp => cp.Order)
+                .FirstOrDefaultAsync();
             if (curriculumPractice == null)
             {
                 curriculumPractice = new CurriculumPractice
@@ -590,10 +580,60 @@ public class DemoDataSeeder(AppDbContext db, IConfiguration configuration, FileS
 
             curriculumPractice.PracticeTypeId = practiceType.Id;
             curriculumPractice.Name = def.Name;
+            curriculumPractice.Order = def.Order;
             curriculumPractice.Course = def.Course;
             curriculumPractice.Semester = def.Semester;
             curriculumPractice.TotalHours = def.Hours;
             curriculumPractices.Add(curriculumPractice);
+        }
+
+        var allEntries = await db.CurriculumPractices
+            .Where(cp => cp.ProfessionalModule!.CurriculumId == curriculum.Id)
+            .ToListAsync();
+        foreach (var canonical in curriculumPractices)
+        {
+            var obsolete = allEntries
+                .Where(cp => cp.ProfessionalModuleId == canonical.ProfessionalModuleId
+                    && cp.PracticeTypeId == canonical.PracticeTypeId
+                    && cp.Id != canonical.Id)
+                .ToList();
+            var canonicalVersions = await db.AssignmentTemplates
+                .Where(t => t.CurriculumPracticeId == canonical.Id)
+                .Select(t => t.Version)
+                .ToListAsync();
+            var takenVersions = canonicalVersions.ToHashSet();
+            foreach (var entry in obsolete)
+            {
+                await db.Practices.Where(p => p.CurriculumPracticeId == entry.Id)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(p => p.CurriculumPracticeId, canonical.Id));
+
+                var templates = await db.AssignmentTemplates
+                    .Where(t => t.CurriculumPracticeId == entry.Id)
+                    .ToListAsync();
+                foreach (var template in templates)
+                {
+                    if (takenVersions.Add(template.Version))
+                    {
+                        template.CurriculumPracticeId = canonical.Id;
+                        continue;
+                    }
+
+                    // The canonical entry already has a template with this version; re-point
+                    // issued assignments to it before removing the duplicate template.
+                    var existing = db.AssignmentTemplates.Local.FirstOrDefault(t =>
+                            t.CurriculumPracticeId == canonical.Id
+                            && t.Version == template.Version
+                            && t.Id != template.Id)
+                        ?? await db.AssignmentTemplates.FirstAsync(t =>
+                            t.CurriculumPracticeId == canonical.Id && t.Version == template.Version);
+                    await db.ParticipantAssignments
+                        .Where(a => a.TemplateId == template.Id)
+                        .ExecuteUpdateAsync(setters => setters.SetProperty(a => a.TemplateId, existing.Id));
+                    db.AssignmentTemplates.Remove(template);
+                }
+
+                db.CurriculumPractices.Remove(entry);
+            }
         }
 
         await db.SaveChangesAsync();
@@ -778,11 +818,9 @@ public class DemoDataSeeder(AppDbContext db, IConfiguration configuration, FileS
             if (practice == null)
             {
                 var (start, end) = ResolvePracticePeriod(curriculumPractice, student.Group);
-                var status = end < today
-                    ? ParticipantStatus.Completed
-                    : start > today
-                        ? ParticipantStatus.NotStarted
-                        : ParticipantStatus.InProgress;
+                // Calendar dates describe the academic plan. Only the instructor starts
+                // or completes a concrete delivery of that plan.
+                var status = ParticipantStatus.NotStarted;
                 var organization = organizations.Count > 0
                     ? organizations[(index - 1) % organizations.Count]
                     : null;
@@ -822,6 +860,8 @@ public class DemoDataSeeder(AppDbContext db, IConfiguration configuration, FileS
             }
             else
             {
+                practice.Name = curriculumPractice.Name;
+                practice.PracticeTypeId = curriculumPractice.PracticeTypeId;
                 practice.ProfessionalModuleId = module.Id;
                 practice.ProfessionalModule = $"{module.Code} {module.Name}";
                 practice.Course = curriculumPractice.Course;
@@ -858,9 +898,12 @@ public class DemoDataSeeder(AppDbContext db, IConfiguration configuration, FileS
 
     private static bool IsPrimaryPractice(Practice practice)
     {
-        // Only the first production practice of each module carries the demo document set;
-        // the other curriculum practices start with an empty document list.
-        if (!practice.Name.StartsWith("Производственная", StringComparison.OrdinalIgnoreCase))
+        // Only the production practice of each module carries the demo document set;
+        // educational practices and not-yet-started practices start empty.
+        var isProduction = practice.PracticeType?.Name
+                .StartsWith("Производственная", StringComparison.OrdinalIgnoreCase) == true
+            || practice.Name.StartsWith("Производственная", StringComparison.OrdinalIgnoreCase);
+        if (!isProduction)
         {
             return false;
         }
@@ -887,10 +930,10 @@ public class DemoDataSeeder(AppDbContext db, IConfiguration configuration, FileS
     private async System.Threading.Tasks.Task EnsureDemoPracticePeriodsAsync(Guid studentId)
     {
         var participant = await db.PracticeParticipants
-            .Include(p => p.Practice)
+            .Include(p => p.Practice).ThenInclude(p => p!.PracticeType)
             .FirstOrDefaultAsync(p => p.StudentId == studentId
-                && p.Status == ParticipantStatus.InProgress
-                && p.Practice!.ProfessionalModule.StartsWith("ПМ.02"));
+                && p.Practice!.ProfessionalModule.StartsWith("ПМ.02")
+                && p.Practice.PracticeType!.Name.StartsWith("Производственная"));
 
         var practice = participant?.Practice;
         if (practice == null)
@@ -900,18 +943,27 @@ public class DemoDataSeeder(AppDbContext db, IConfiguration configuration, FileS
 
         var start = new DateOnly(2025, 9, 1);
         var end = new DateOnly(2027, 3, 14);
-        if (practice.StartDate == start
-            && practice.EndDate == end
-            && practice.Course == 2
-            && practice.Hours == 288)
-        {
-            return;
-        }
-
         practice.StartDate = start;
         practice.EndDate = end;
         practice.Course = 2;
         practice.Hours = 288;
+
+        // The demo starts its current practice only while the group has no practice started
+        // by an instructor. Once a current practice exists, the teacher's choice is kept.
+        var hasCurrent = await db.Practices
+            .AnyAsync(p => p.GroupId == practice.GroupId && p.Status == ParticipantStatus.InProgress);
+        if (!hasCurrent)
+        {
+            practice.Status = ParticipantStatus.InProgress;
+            var participants = await db.PracticeParticipants
+                .Where(p => p.PracticeId == practice.Id)
+                .ToListAsync();
+            foreach (var item in participants)
+            {
+                item.Status = ParticipantStatus.InProgress;
+            }
+        }
+
         await db.SaveChangesAsync();
     }
 
@@ -1033,8 +1085,8 @@ public class DemoDataSeeder(AppDbContext db, IConfiguration configuration, FileS
                     stagesByOrder[period.Order] = stage;
                 }
 
-                stage.Name = $"{period.Course} курс · {period.Semester} семестр";
-                stage.Description = $"Период учебного плана: {period.Course} курс, {period.Semester} семестр.";
+                stage.Name = $"Этап {period.Order}";
+                stage.Description = null;
                 stage.Course = period.Course;
                 stage.Semester = period.Semester;
                 stage.PlannedStart = period.Start;
@@ -1065,6 +1117,13 @@ public class DemoDataSeeder(AppDbContext db, IConfiguration configuration, FileS
                         progress.Status = StageStatus.Completed;
                         progress.CompletedAt ??= (stage.PlannedEnd ?? practice.EndDate)
                             .ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+                    }
+                    else if (practice.Status != ParticipantStatus.InProgress)
+                    {
+                        // A practice that the instructor has not started has no completed stages,
+                        // even when its planned dates lie in the past.
+                        progress.Status = StageStatus.NotStarted;
+                        progress.CompletedAt = null;
                     }
                     else if (stage.PlannedEnd.HasValue && stage.PlannedEnd.Value < today)
                     {
@@ -1125,46 +1184,17 @@ public class DemoDataSeeder(AppDbContext db, IConfiguration configuration, FileS
             return [];
         }
 
-        var startAcademicYear = start.Month >= 9 ? start.Year : start.Year - 1;
-        var groups = new List<(int Course, int Semester, DateOnly Start, DateOnly End)>();
-
-        for (var day = start; day <= end; day = day.AddDays(1))
-        {
-            // January is the examination period of the autumn semester; July and August
-            // belong to the spring semester of the same academic year.
-            var semesterHalf = day.Month is >= 9 or 1 ? 1 : 2;
-            var academicYear = day.Month >= 9 ? day.Year : day.Year - 1;
-            var course = Math.Max(1, practice.Course + (academicYear - startAcademicYear));
-            var semester = (course - 1) * 2 + semesterHalf;
-
-            if (groups.Count > 0
-                && groups[^1].Course == course
-                && groups[^1].Semester == semester)
-            {
-                groups[^1] = (course, semester, groups[^1].Start, day);
-            }
-            else
-            {
-                groups.Add((course, semester, day, day));
-            }
-        }
-
-        var totalDays = groups.Sum(g => g.End.DayNumber - g.Start.DayNumber + 1);
         var periods = new List<CurriculumPeriod>();
-        var allocatedHours = 0;
-
-        for (var index = 0; index < groups.Count; index++)
+        var totalDays = end.DayNumber - start.DayNumber + 1;
+        for (var index = 0; index < 3; index++)
         {
-            var group = groups[index];
-            var days = group.End.DayNumber - group.Start.DayNumber + 1;
-            var hours = index == groups.Count - 1
-                ? Math.Max(0, practice.Hours - allocatedHours)
-                : totalDays > 0
-                    ? (int)Math.Round(practice.Hours * (double)days / totalDays)
-                    : 0;
-            allocatedHours += hours;
-
-            periods.Add(new CurriculumPeriod(index + 1, group.Course, group.Semester, group.Start, group.End, hours));
+            var periodStart = start.AddDays(totalDays * index / 3);
+            var periodEnd = index == 2 ? end : start.AddDays(totalDays * (index + 1) / 3 - 1);
+            var days = periodEnd.DayNumber - periodStart.DayNumber + 1;
+            var hours = index == 2
+                ? Math.Max(0, practice.Hours - periods.Sum(p => p.Hours))
+                : (int)Math.Round(practice.Hours * (double)days / totalDays);
+            periods.Add(new CurriculumPeriod(index + 1, 0, 0, periodStart, periodEnd, hours));
         }
 
         return periods;
@@ -1216,6 +1246,7 @@ public class DemoDataSeeder(AppDbContext db, IConfiguration configuration, FileS
     {
         var participants = await db.PracticeParticipants
             .Where(p => p.StudentId == studentId)
+            .Include(p => p.Practice).ThenInclude(pr => pr!.PracticeType)
             .Include(p => p.Practice).ThenInclude(pr => pr!.CurriculumPractice)
                 .ThenInclude(cp => cp!.ProfessionalModule).ThenInclude(m => m!.CurriculumPractices)
             .Include(p => p.Assignment)
@@ -1348,6 +1379,7 @@ public class DemoDataSeeder(AppDbContext db, IConfiguration configuration, FileS
     {
         var participants = await db.PracticeParticipants
             .Where(p => p.StudentId == studentId)
+            .Include(p => p.Practice).ThenInclude(pr => pr!.PracticeType)
             .Include(p => p.Practice).ThenInclude(pr => pr!.Stages)
             .Include(p => p.Practice).ThenInclude(pr => pr!.CurriculumPractice)
             .Include(p => p.Practice).ThenInclude(pr => pr!.Module).ThenInclude(m => m!.CurriculumPractices)
@@ -1372,7 +1404,10 @@ public class DemoDataSeeder(AppDbContext db, IConfiguration configuration, FileS
                 continue;
             }
 
-            var stages = practice.Stages.ToDictionary(s => s.Order);
+            var stages = await db.PracticeStages
+                .AsNoTracking()
+                .Where(s => s.PracticeId == practice.Id)
+                .ToDictionaryAsync(s => s.Order);
             var documents = participant.Documents.Where(d => d.DeletedAt == null).ToList();
 
             foreach (var document in documents)
@@ -1780,7 +1815,7 @@ public class DemoDataSeeder(AppDbContext db, IConfiguration configuration, FileS
 
             db.DocumentTemplates.Add(new DocumentTemplate
             {
-                Id = Guid.Parse($"00000000-0000-0000-0000-5000000000{index:00}"),
+                Id = Guid.NewGuid(),
                 Code = code,
                 DocumentTypeId = documentTypeId,
                 ProfessionalModule = module,

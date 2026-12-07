@@ -7,7 +7,6 @@ import {
   Download,
   FileText,
   RefreshCw,
-  RotateCcw,
   Send,
   Upload,
 } from "lucide-react";
@@ -184,7 +183,7 @@ export function DocumentDetailView() {
                 )}
               </div>
               {document.stageName && (
-                <p className="mt-2 text-[12px] text-muted">Этап: {document.stageName}</p>
+                <p className="mt-2 text-[12px] text-muted">{document.stageName}</p>
               )}
             </div>
           </div>
@@ -193,14 +192,6 @@ export function DocumentDetailView() {
               <a href={document.downloadUrl} download className="btn btn-secondary">
                 <Download size={16} /> Скачать
               </a>
-            )}
-            {isReturned && (
-              <Link
-                href={withParticipant(`/documents/${id}/fill`, selectedId)}
-                className="btn btn-danger"
-              >
-                <RotateCcw size={16} /> Исправить
-              </Link>
             )}
             {document.canGenerate && (
               <Button
@@ -233,7 +224,7 @@ export function DocumentDetailView() {
                   disabled={uploadMutation.isPending}
                   onClick={() => fileInputRef.current?.click()}
                 >
-                  Загрузить новую версию
+                  Загрузить
                 </Button>
               </>
             )}
@@ -325,6 +316,7 @@ export function DocumentDetailView() {
             downloadUrl={document.downloadUrl}
             fileName={document.versions[0]?.fileName ?? null}
             version={currentVersion}
+            templatesHref={withParticipant("/templates", selectedId)}
           />
         </div>
 

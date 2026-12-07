@@ -1,10 +1,11 @@
 "use client";
 
-import { FileText, Maximize2 } from "lucide-react";
+import { Download, FileText, Maximize2 } from "lucide-react";
 import { useState } from "react";
 import { DocumentPreviewDialog } from "@/components/DocumentPreviewDialog";
 import { DocumentRenderer } from "@/components/DocumentRenderer";
 import { Button, Card } from "@/components/ui";
+import Link from "next/link";
 
 /** Inline preview on the detail page; uses the exact same renderer as the dialog. */
 export function DocumentPreview({
@@ -12,11 +13,13 @@ export function DocumentPreview({
   downloadUrl,
   fileName,
   version,
+  templatesHref = "/templates",
 }: {
   previewUrl: string | null;
   downloadUrl: string | null;
   fileName: string | null;
   version?: number | null;
+  templatesHref?: string;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -35,14 +38,17 @@ export function DocumentPreview({
               </p>
             </div>
           </div>
-          <Button icon={Maximize2} variant="primary" onClick={() => setOpen(true)}>
+          <div className="flex flex-wrap items-center gap-2">
+            {downloadUrl && <a href={downloadUrl} download className="btn btn-secondary"><Download size={15} /> Скачать</a>}
+            <Link href={templatesHref} className="text-[13px] font-semibold text-primary hover:text-primary-hover">К шаблонам</Link>
+            <Button icon={Maximize2} variant="primary" onClick={() => setOpen(true)}>
             Открыть просмотр
-          </Button>
+            </Button>
+          </div>
         </div>
         <div className="h-[72vh] min-h-[520px] border-t border-line">
           <DocumentRenderer
             previewUrl={previewUrl}
-            downloadUrl={downloadUrl}
             fileName={fileName}
             version={version}
           />
@@ -53,9 +59,9 @@ export function DocumentPreview({
         open={open}
         onClose={() => setOpen(false)}
         previewUrl={previewUrl}
-        downloadUrl={downloadUrl}
         fileName={fileName}
         version={version}
+        templatesHref={templatesHref}
       />
     </div>
   );

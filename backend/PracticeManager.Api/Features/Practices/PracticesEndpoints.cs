@@ -15,9 +15,7 @@ public static class PracticesEndpoints
         group.MapGet("/", async (AppDbContext db, CurrentStudentProvider current) =>
         {
             var participants = await LoadParticipantsQuery(db, current.StudentId).ToListAsync();
-            var currentParticipant = participants.FirstOrDefault(p => p.Status == Domain.Enums.ParticipantStatus.InProgress
-                || p.Status == Domain.Enums.ParticipantStatus.NotStarted
-                || p.Status == Domain.Enums.ParticipantStatus.Assigned);
+            var currentParticipant = participants.FirstOrDefault(p => p.Practice?.Status == Domain.Enums.ParticipantStatus.InProgress);
 
             var unread = await db.Notifications.CountAsync(n => n.StudentId == current.StudentId && !n.IsRead);
 
@@ -35,9 +33,7 @@ public static class PracticesEndpoints
         group.MapGet("/current", async (AppDbContext db, CurrentStudentProvider current) =>
         {
             var participants = await LoadParticipantsQuery(db, current.StudentId).ToListAsync();
-            var currentParticipant = participants.FirstOrDefault(p => p.Status == Domain.Enums.ParticipantStatus.InProgress
-                || p.Status == Domain.Enums.ParticipantStatus.NotStarted
-                || p.Status == Domain.Enums.ParticipantStatus.Assigned);
+            var currentParticipant = participants.FirstOrDefault(p => p.Practice?.Status == Domain.Enums.ParticipantStatus.InProgress);
 
             if (currentParticipant == null)
             {
@@ -186,7 +182,7 @@ public static class PracticesEndpoints
                 participant.Assessment.Comment);
 
         DeadlineInfo? deadline = null;
-        if (participant.Status == Domain.Enums.ParticipantStatus.InProgress || participant.Status == Domain.Enums.ParticipantStatus.NotStarted)
+        if (practice.Status == Domain.Enums.ParticipantStatus.InProgress || practice.Status == Domain.Enums.ParticipantStatus.NotStarted)
         {
             var today = DateOnly.FromDateTime(DateTime.UtcNow.Date);
             var daysLeft = practice.EndDate.DayNumber - today.DayNumber;
@@ -205,8 +201,8 @@ public static class PracticesEndpoints
             new OrganizationInfo(participant.Organization!.Name, participant.Organization.ActualAddress ?? participant.Organization.LegalAddress, participant.Organization.Inn),
             new PersonInfo(practice.Teacher!.ShortName, practice.Teacher.FullName, practice.Teacher.Position),
             new PersonInfo(ShortNameFromFull(participant.ExternalSupervisorName), participant.ExternalSupervisorName ?? "—", participant.ExternalSupervisorPosition),
-            StatusLabels.CamelCase(participant.Status),
-            StatusLabels.Participant(participant.Status),
+            StatusLabels.CamelCase(practice.Status),
+            StatusLabels.Participant(practice.Status),
             participant.ProgressPercent,
             currentStage,
             stages,
@@ -225,8 +221,8 @@ public static class PracticesEndpoints
             practice.StartDate,
             practice.EndDate,
             participant.Organization?.Name ?? "—",
-            StatusLabels.CamelCase(participant.Status),
-            StatusLabels.Participant(participant.Status),
+            StatusLabels.CamelCase(practice.Status),
+            StatusLabels.Participant(practice.Status),
             participant.Assessment?.Grade,
             participant.Assessment == null ? "—" : StatusLabels.Result(participant.Assessment.Result));
     }

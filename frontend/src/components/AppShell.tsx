@@ -10,7 +10,6 @@ import {
   GraduationCap,
   LayoutDashboard,
   LogOut,
-  TrendingUp,
   User,
   type LucideIcon,
 } from "lucide-react";
@@ -26,12 +25,10 @@ type NavItem = { href: string; label: string; icon: LucideIcon; when?: "always" 
 const navItems: NavItem[] = [
   { href: "/dashboard", label: "Личный кабинет", icon: LayoutDashboard },
   { href: "/internships", label: "Мои практики", icon: BriefcaseBusiness },
-  { href: "/practice", label: "Текущая практика", icon: GraduationCap },
   { href: "/templates", label: "Шаблоны документов", icon: FileDown },
   { href: "/assignments", label: "Задания", icon: ClipboardCheck },
   { href: "/requirements", label: "Невыполненные требования", icon: CircleAlert, when: "outstanding" },
   { href: "/notifications", label: "Уведомления", icon: Bell },
-  { href: "/progress", label: "Академический прогресс", icon: TrendingUp },
   { href: "/profile", label: "Профиль", icon: User },
 ];
 

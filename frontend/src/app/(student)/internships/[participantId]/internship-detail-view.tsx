@@ -257,7 +257,7 @@ function DocumentsTable({
             <th>Документ</th>
             <th>Электронный статус</th>
             <th>Печать / оригинал</th>
-            {!compact && <th>Обновлён</th>}
+            {!compact && <th>Срок сдачи</th>}
             <th className="actions">Действие</th>
           </tr>
         </thead>
@@ -277,7 +277,7 @@ function DocumentsTable({
               </td>
               <td><StatusPill label={doc.electronicStatusLabel} tone={documentTone(doc.electronicStatus)} /></td>
               <td><StatusPill label={doc.printStatusLabel} tone={printTone(doc.printStatus)} /></td>
-              {!compact && <td className="whitespace-nowrap text-[13px] text-muted">{formatDateTime(doc.updatedAt)}</td>}
+              {!compact && <td className="whitespace-nowrap text-[13px] text-muted">{doc.dueDate ? formatDate(doc.dueDate) : "—"}</td>}
               <td className="actions">
                 <Link href={`/documents/${doc.id}?participantId=${participantId}`} className="btn btn-ghost btn-sm">
                   Открыть

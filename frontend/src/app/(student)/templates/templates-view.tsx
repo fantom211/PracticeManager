@@ -9,20 +9,6 @@ import { PracticeContextChip } from "@/components/PracticeSelector";
 import { api, errorMessage, queryKeys } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
 import { usePracticeContext } from "@/lib/use-practice-context";
-import type { DocumentTemplate } from "@/lib/types";
-
-const typeLabels: Record<string, string> = {
-  report: "Отчёт по практике",
-  diary: "Дневник практики",
-  characteristic: "Характеристика",
-  "individual-plan": "Индивидуальный план",
-  "internship-assignment": "Задание на практику",
-};
-
-function typeLabel(template: DocumentTemplate): string {
-  const code = template.documentType ?? template.documentTypeCode ?? "";
-  return typeLabels[code] ?? code ?? "—";
-}
 
 export function TemplatesView() {
   const { selectedId, practice, isPending: practicePending } = usePracticeContext();
@@ -75,11 +61,8 @@ export function TemplatesView() {
               <thead>
                 <tr>
                   <th>Шаблон</th>
-                  <th>Тип документа</th>
                   <th>ПМ</th>
-                  <th>Версия</th>
                   <th>Размер</th>
-                  <th className="actions">Действие</th>
                 </tr>
               </thead>
               <tbody>
@@ -89,31 +72,17 @@ export function TemplatesView() {
                       <div className="flex items-center gap-2 font-medium">
                         <FileText size={16} className="shrink-0 text-muted" aria-hidden="true" />
                         <span>{template.name}</span>
+                        {template.downloadUrl && <a href={template.downloadUrl} download className="btn btn-primary btn-sm"><Download size={15} aria-hidden="true" /> Скачать</a>}
                       </div>
                       <div className="mt-0.5 text-[12px] text-muted">{template.code}</div>
                     </td>
-                    <td className="text-[13px]">{typeLabel(template)}</td>
                     <td className="whitespace-nowrap text-[13px] text-muted">
                       {template.professionalModule ?? "—"}
                     </td>
-                    <td className="text-[13px] text-muted">v{template.version}</td>
                     <td className="whitespace-nowrap text-[13px] text-muted">
                       {typeof template.sizeBytes === "number"
                         ? formatBytes(template.sizeBytes)
                         : "—"}
-                    </td>
-                    <td className="actions">
-                      {template.downloadUrl ? (
-                        <a
-                          href={template.downloadUrl}
-                          download
-                          className="btn btn-primary btn-sm"
-                        >
-                          <Download size={15} aria-hidden="true" /> Скачать
-                        </a>
-                      ) : (
-                        <span className="text-[12px] text-muted">Недоступно</span>
-                      )}
                     </td>
                   </tr>
                 ))}

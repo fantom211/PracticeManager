@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { BriefcaseBusiness, CheckCircle2, Clock3 } from "lucide-react";
+import { BriefcaseBusiness, CheckCircle2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { InternshipPanel } from "@/components/InternshipPanel";
@@ -54,25 +54,38 @@ export function InternshipsView() {
   const selectedGroup =
     groups.find((group) => group.internships.some((item) => item.participantId === selectedId)) ??
     groups.find((group) => group.code === activeModule) ??
+    groups.find((group) => group.internships.some((item) => item.status === "inProgress")) ??
     groups[0];
 
-  const stages = useMemo(() => {
+  const practices = useMemo(() => {
     if (!selectedGroup) return [];
     return [...selectedGroup.internships].sort(
       (a, b) => kindRank(a.practiceKind) - kindRank(b.practiceKind) || a.practiceIndex - b.practiceIndex,
     );
   }, [selectedGroup]);
 
-  const selectedStage =
-    stages.find((item) => item.participantId === selectedId) ??
-    stages.find((item) => item.status === "inProgress") ??
-    stages[0];
+  const selectedPractice =
+    practices.find((item) => item.participantId === selectedId) ??
+    practices.find((item) => item.status === "inProgress") ??
+    practices[0];
+  const [selectedStageId, setSelectedStageId] = useState<string | null>(null);
+  const detailQuery = useQuery({
+    queryKey: queryKeys.internshipDetail(selectedPractice?.participantId ?? "none"),
+    queryFn: () => api.internshipDetail(selectedPractice!.participantId),
+    enabled: Boolean(selectedPractice),
+  });
+  const activeStageId =
+    selectedStageId ??
+    detailQuery.data?.currentStage?.id ??
+    detailQuery.data?.stages[0]?.id ??
+    null;
 
   const chooseModule = (group: Group) => {
     setActiveModule(group.code);
     const next =
       group.internships.find((item) => item.status === "inProgress") ?? group.internships[0];
     setSelectedId(next?.participantId ?? null);
+    setSelectedStageId(null);
   };
 
   if (query.isError) {
@@ -133,51 +146,51 @@ export function InternshipsView() {
             {selectedGroup && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white/70 px-3 py-2">
                 <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Этапы практики">
-                  {stages.map((stage) => {
-                    const active = selectedStage?.participantId === stage.participantId;
+                  {practices.map((practice) => {
+                    const active = selectedPractice?.participantId === practice.participantId;
                     return (
                       <button
-                        key={stage.participantId}
+                        key={practice.participantId}
                         type="button"
                         role="tab"
                         aria-selected={active}
-                        onClick={() => setSelectedId(stage.participantId)}
+                        onClick={() => { setSelectedId(practice.participantId); setSelectedStageId(null); }}
                         className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-colors ${
                           active
                             ? "bg-primary-soft text-primary"
                             : "text-muted hover:bg-neutral-soft hover:text-ink"
                         }`}
                       >
-                        <StageDot status={stage.status} />
-                        {stage.practiceCode}
+                        <StageDot status={practice.status} />
+                        {practice.practiceCode}
                       </button>
                     );
                   })}
                 </div>
-                <div className="flex items-center gap-2 text-[12px] text-muted">
-                  {selectedGroup.completed ? (
-                    <StatusPill label="Модуль завершён" tone="success" />
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5">
-                      <Clock3 size={14} />
-                      Этапов выполнено: {selectedGroup.stagesCompleted}/{selectedGroup.stagesTotal}
-                    </span>
-                  )}
-                </div>
+                {selectedGroup.completed && <StatusPill label="Модуль завершён" tone="success" />}
               </div>
             )}
           </div>
 
-          {selectedStage ? (
+          {selectedPractice ? (
             <div className="flex flex-col gap-3">
               <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
                 <span className="font-semibold text-ink">
-                  {selectedGroup?.code} · {selectedStage.practiceCode}
+                  {selectedGroup?.code} · {selectedPractice.practiceCode}
                 </span>
-                <StatusPill label={selectedStage.statusLabel} tone={participantTone(selectedStage.status)} />
-                <span>{selectedStage.practiceName}</span>
+                <StatusPill label={selectedPractice.statusLabel} tone={participantTone(selectedPractice.status)} />
+                <span>{selectedPractice.practiceName}</span>
               </div>
-              <InternshipPanel participantId={selectedStage.participantId} />
+              {detailQuery.data?.stages && detailQuery.data.stages.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 rounded-xl border border-line bg-white/70 px-3 py-2" role="tablist" aria-label="Этапы выбранной практики">
+                  {detailQuery.data.stages.map((stage) => (
+                    <button key={stage.id} type="button" role="tab" aria-selected={activeStageId === stage.id} onClick={() => setSelectedStageId(stage.id)} className={`rounded-lg px-3 py-1.5 text-[12px] font-semibold ${activeStageId === stage.id ? "bg-primary-soft text-primary" : "text-muted hover:bg-neutral-soft hover:text-ink"}`}>
+                      {selectedPractice.practiceCode}.{stage.order}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <InternshipPanel participantId={selectedPractice.participantId} stageId={activeStageId ?? undefined} />
             </div>
           ) : (
             <Card>

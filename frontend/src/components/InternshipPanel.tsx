@@ -10,11 +10,12 @@ import {
   Mail,
   MapPin,
   Phone,
+  Trash2,
   Upload,
   User,
 } from "lucide-react";
 import Link from "next/link";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useToast } from "@/components/ToastProvider";
 import { Card, EmptyState, ErrorState, LoadingScreen, StatusPill } from "@/components/ui";
 import { api, errorMessage, queryKeys } from "@/lib/api";
@@ -36,7 +37,7 @@ function dueInfo(dueDate: string | null) {
   };
 }
 
-export function InternshipPanel({ participantId }: { participantId: string }) {
+export function InternshipPanel({ participantId, stageId }: { participantId: string; stageId?: string }) {
   const { notify } = useToast();
   const queryClient = useQueryClient();
   const query = useQuery({
@@ -57,6 +58,16 @@ export function InternshipPanel({ participantId }: { participantId: string }) {
     },
     onError: (error) => notify(errorMessage(error), "error"),
   });
+  const remove = useMutation({
+    mutationFn: (documentId: string) => api.deleteDocument(documentId),
+    onSuccess: () => {
+      notify("Документ удалён. Теперь его можно загрузить заново.", "success");
+      void queryClient.invalidateQueries({ queryKey: queryKeys.internshipDetail(participantId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.documents });
+    },
+    onError: (error) => notify(errorMessage(error), "error"),
+  });
 
   if (query.isError) {
     return <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />;
@@ -64,6 +75,7 @@ export function InternshipPanel({ participantId }: { participantId: string }) {
   if (query.isPending || !query.data) return <LoadingScreen />;
 
   const d = query.data;
+  const selectedStage = d.stages.find((stage) => stage.id === stageId) ?? d.currentStage ?? d.stages[0] ?? null;
   const documents = d.otherDocuments;
   const emptyText =
     d.status === "notStarted"
@@ -123,7 +135,7 @@ export function InternshipPanel({ participantId }: { participantId: string }) {
         <div className="card-header">
           <div>
             <h2 className="section-title">Документы</h2>
-            <p className="section-subtitle">Сроки сдачи, статусы и действия по документам практики</p>
+            <p className="section-subtitle">{selectedStage ? `${d.practiceCode}.${selectedStage.order}: сроки сдачи, статусы и действия по документам` : "Сроки сдачи, статусы и действия по документам практики"}</p>
           </div>
           <div className="text-[12px] text-muted">
             Принято {d.documentsAccepted} из {d.documentsTotal}
@@ -139,6 +151,7 @@ export function InternshipPanel({ participantId }: { participantId: string }) {
                 <tr>
                   <th>Документ</th>
                   <th>Статус</th>
+                  <th>Печать</th>
                   <th>Срок сдачи</th>
                   <th>Комментарий</th>
                   <th className="actions">Действие</th>
@@ -151,7 +164,9 @@ export function InternshipPanel({ participantId }: { participantId: string }) {
                     document={document}
                     participantId={participantId}
                     uploading={upload.isPending && upload.variables?.documentId === document.id}
+                    deleting={remove.isPending && remove.variables === document.id}
                     onUpload={(file) => upload.mutate({ documentId: document.id, file })}
+                    onDelete={() => remove.mutate(document.id)}
                   />
                 ))}
               </tbody>
@@ -167,12 +182,16 @@ function DocumentRow({
   document,
   participantId,
   uploading,
+  deleting,
   onUpload,
+  onDelete,
 }: {
   document: StageDocumentDto;
   participantId: string;
   uploading: boolean;
+  deleting: boolean;
   onUpload: (file: File) => void;
+  onDelete: () => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const notUploaded = document.electronicStatus === "notUploaded";
@@ -192,12 +211,8 @@ function DocumentRow({
           </div>
         </div>
       </td>
-      <td>
-        <div className="flex flex-col gap-1">
-          <StatusPill label={document.electronicStatusLabel} tone={documentTone(document.electronicStatus)} />
-          <StatusPill label={document.printStatusLabel} tone={printTone(document.printStatus)} dot={false} />
-        </div>
-      </td>
+      <td><StatusPill label={document.electronicStatusLabel} tone={documentTone(document.electronicStatus)} /></td>
+      <td><StatusPill label={document.printStatusLabel} tone={printTone(document.printStatus)} dot={false} /></td>
       <td className={`whitespace-nowrap text-[13px] ${due.tone}`}>
         {due.label}
         {!notUploaded && !due.urgent && document.updatedAt && (
@@ -205,11 +220,7 @@ function DocumentRow({
         )}
       </td>
       <td className="max-w-[260px] text-[12px] text-muted">
-        {document.teacherComment ? (
-          <span className="break-words">{document.teacherComment}</span>
-        ) : (
-          "—"
-        )}
+        <CommentCell comment={document.teacherComment} />
       </td>
       <td className="actions">
         {notUploaded ? (
@@ -235,15 +246,34 @@ function DocumentRow({
             </button>
           </>
         ) : (
-          <Link
-            href={`/documents/${document.id}?participantId=${participantId}`}
-            className="btn btn-ghost btn-sm"
-          >
-            Открыть
-          </Link>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Link href={`/documents/${document.id}?participantId=${participantId}`} className="btn btn-ghost btn-sm">Открыть</Link>
+            {document.electronicStatus === "submitted" && (
+              <button type="button" className="btn btn-danger btn-sm" disabled={deleting} onClick={() => {
+                if (window.confirm("Удалить документ и загрузить его заново?")) onDelete();
+              }}>
+                <Trash2 size={14} /> {deleting ? "Удаление…" : "Удалить"}
+              </button>
+            )}
+          </div>
         )}
       </td>
     </tr>
+  );
+}
+
+function CommentCell({ comment }: { comment: string | null }) {
+  const [open, setOpen] = useState(false);
+  if (!comment) return <>—</>;
+  return (
+    <div className="relative max-w-[260px]">
+      <button type="button" className="block max-w-full truncate text-left text-primary hover:underline" onClick={() => setOpen((value) => !value)}>
+        {comment}
+      </button>
+      {open && <div className="absolute right-0 top-7 z-10 w-[min(360px,calc(100vw-3rem))] rounded-lg border border-line bg-white p-3 text-[12px] leading-relaxed text-ink shadow-lg">
+        <div className="flex items-start justify-between gap-3"><span>{comment}</span><button type="button" className="text-muted hover:text-ink" aria-label="Закрыть комментарий" onClick={() => setOpen(false)}>×</button></div>
+      </div>}
+    </div>
   );
 }
 

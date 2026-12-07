@@ -162,6 +162,7 @@ public record ProblemStageDto(
     string PracticeName,
     Guid StageId,
     string StageName,
+    string DocumentName,
     string Reason,
     DateOnly? PlannedEnd
 );
@@ -174,6 +175,8 @@ public record DashboardInternshipDto(
     string Organization,
     DateOnly DateStart,
     DateOnly DateEnd,
+    int PlannedHours,
+    int CompletedHours,
     string Status,
     string StatusLabel,
     int ProgressPercent,
@@ -181,6 +184,7 @@ public record DashboardInternshipDto(
     int StagesCompleted,
     int StagesTotal,
     int DocumentsAccepted,
+    int DocumentsSubmitted,
     int DocumentsTotal,
     int OutstandingCount,
     DeadlineDto? NextDeadline,

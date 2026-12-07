@@ -31,6 +31,7 @@ public static class StudentWorkspaceService
             .Include(p => p.Assignment)
             .Include(p => p.Tasks)
             .Include(p => p.Documents).ThenInclude(d => d.DocumentType)
+            .Include(p => p.Documents).ThenInclude(d => d.PracticeStage)
             .Include(p => p.Documents).ThenInclude(d => d.CurrentVersion)
             .Include(p => p.Documents).ThenInclude(d => d.Comments)
             .AsSplitQuery();
@@ -45,21 +46,33 @@ public static class StudentWorkspaceService
             .ToList();
     }
 
+    /// <summary>
+    /// A practice is current only when the instructor has started it. Calendar dates and
+    /// curriculum membership alone do not make a practice current.
+    /// </summary>
+    public static bool IsCurrent(PracticeParticipant participant) =>
+        participant.Practice?.Status == ParticipantStatus.InProgress;
+
+    public static bool IsUpcoming(PracticeParticipant participant) =>
+        participant.Practice?.Status is ParticipantStatus.Assigned or ParticipantStatus.NotStarted;
+
     public static bool IsActive(PracticeParticipant participant) =>
-        participant.Status is ParticipantStatus.Assigned or ParticipantStatus.NotStarted or ParticipantStatus.InProgress;
+        IsCurrent(participant) || IsUpcoming(participant);
 
     public static bool IsCompleted(PracticeParticipant participant) =>
-        participant.Status is ParticipantStatus.Completed or ParticipantStatus.Failed;
+        participant.Practice?.Status is ParticipantStatus.Completed or ParticipantStatus.Failed;
 
     public static InternshipSummary BuildSummary(PracticeParticipant participant, DateOnly today)
     {
         var practice = participant.Practice!;
         var module = ResolveModule(practice);
         var stages = StageRows(participant, today);
-        var stage = stages[0];
+        var completedStages = stages.Count(s => s.Status == StageStatus.Completed);
         var documents = VisibleDocuments(participant);
-        var outstanding = documents.Count(IsOutstanding);
+        var outstanding = documents.Count(d => IsOutstanding(d, participant));
         var practiceCode = ResolvePracticeCode(practice);
+        var currentStage = stages.FirstOrDefault(s => s.Status == StageStatus.InProgress)?.Name;
+        currentStage ??= IsActive(participant) ? stages.FirstOrDefault()?.Name : null;
 
         return new InternshipSummary(
             participant.Id,
@@ -74,17 +87,17 @@ public static class StudentWorkspaceService
             practice.StartDate,
             practice.EndDate,
             participant.Organization?.Name ?? "—",
-            StatusLabels.CamelCase(participant.Status),
-            StatusLabels.Participant(participant.Status),
+            StatusLabels.CamelCase(practice.Status),
+            StatusLabels.Participant(practice.Status),
             ProgressPercent(participant),
-            1,
-            stage.Status == StageStatus.Completed ? 1 : 0,
-            stage.Status == StageStatus.InProgress ? 1 : 0,
-            stage.HasProblems ? 1 : 0,
+            stages.Count,
+            completedStages,
+            stages.Count(s => s.Status == StageStatus.InProgress),
+            stages.Count(s => s.HasProblems),
             documents.Count,
             documents.Count(d => d.Status == DocumentStatus.Accepted),
             outstanding,
-            IsActive(participant) ? practiceCode.Code : null,
+            IsActive(participant) ? currentStage : null,
             participant.Assessment?.Grade,
             participant.Assessment == null ? null : StatusLabels.Result(participant.Assessment.Result));
     }
@@ -122,7 +135,7 @@ public static class StudentWorkspaceService
         var practice = participant.Practice!;
         var module = ResolveModule(practice);
         var stages = StageRows(participant, today);
-        var stage = stages[0];
+        var completedStages = stages.Count(s => s.Status == StageStatus.Completed);
         var documents = VisibleDocuments(participant);
         var practiceCode = ResolvePracticeCode(practice);
 
@@ -162,20 +175,37 @@ public static class StudentWorkspaceService
                 string.IsNullOrWhiteSpace(participant.ExternalSupervisorName) ? "—" : participant.ExternalSupervisorName!,
                 participant.ExternalSupervisorPosition,
                 participant.ExternalSupervisorPhone),
-            StatusLabels.CamelCase(participant.Status),
-            StatusLabels.Participant(participant.Status),
+            StatusLabels.CamelCase(practice.Status),
+            StatusLabels.Participant(practice.Status),
             ProgressPercent(participant),
-            1,
-            stage.Status == StageStatus.Completed ? 1 : 0,
-            stage.Status == StageStatus.InProgress ? 1 : 0,
-            stage.HasProblems ? 1 : 0,
-            practice.Hours,
-            stage.CompletedHours,
+            stages.Count,
+            completedStages,
+            stages.Count(s => s.Status == StageStatus.InProgress),
+            stages.Count(s => s.HasProblems),
+            stages.Sum(s => s.PlannedHours),
+            stages.Sum(s => s.CompletedHours),
             documents.Count,
             documents.Count(d => d.Status == DocumentStatus.Accepted),
-            documents.Count(IsOutstanding),
-            null,
-            [],
+            documents.Count(d => IsOutstanding(d, participant)),
+            stages.FirstOrDefault(s => s.Status == StageStatus.InProgress) is { } current
+                ? new InternshipStageDto(current.Id, current.Order, current.Course, current.Semester, current.Name, current.Description, current.PlannedStart, current.PlannedEnd, current.PlannedHours, current.CompletedHours, StatusLabels.CamelCase(current.Status), StatusLabels.Stage(current.Status), current.IsOverdue, current.HasProblems, documents.Select(ToStageDocument).ToList())
+                : null,
+            stages.Select(stage => new InternshipStageDto(
+                stage.Id,
+                stage.Order,
+                stage.Course,
+                stage.Semester,
+                stage.Name,
+                stage.Description,
+                stage.PlannedStart,
+                stage.PlannedEnd,
+                stage.PlannedHours,
+                stage.CompletedHours,
+                StatusLabels.CamelCase(stage.Status),
+                StatusLabels.Stage(stage.Status),
+                stage.IsOverdue,
+                stage.HasProblems,
+                documents.Select(ToStageDocument).ToList())).ToList(),
             otherDocuments,
             participant.Assignment == null ? null : ToAssignment(participant.Assignment),
             participant.Assessment == null
@@ -203,8 +233,8 @@ public static class StudentWorkspaceService
         var result = new List<OutstandingItemDto>();
         foreach (var participant in participants)
         {
-            // Requirements of practices that have not started yet are not outstanding for the student.
-            if (participant.Status == ParticipantStatus.NotStarted)
+            // Only the practice the instructor has started has actionable requirements.
+            if (!IsCurrent(participant))
             {
                 continue;
             }
@@ -215,7 +245,7 @@ public static class StudentWorkspaceService
             var stageName = $"{module.Code} · {practiceCode.Code}";
             var documents = VisibleDocuments(participant);
 
-            foreach (var document in documents.Where(IsOutstanding))
+            foreach (var document in documents.Where(d => IsOutstanding(d, participant)))
             {
                 result.Add(new OutstandingItemDto(
                     participant.Id,
@@ -236,7 +266,7 @@ public static class StudentWorkspaceService
             }
 
             // A required type may have no row at all (for example, a newly created active practice).
-            if (!IsActive(participant))
+            if (!IsCurrent(participant))
             {
                 continue;
             }
@@ -379,22 +409,23 @@ public static class StudentWorkspaceService
         DateOnly today)
     {
         var active = participants.Where(IsActive).ToList();
+        var current = participants.Where(IsCurrent).ToList();
         var history = participants.Where(IsCompleted).ToList();
 
-        var upcoming = active
+        var upcoming = current
             .SelectMany(p => DeadlinesForParticipant(p, today))
             .OrderBy(d => d.Date)
             .Take(8)
             .ToList();
 
-        var problemStages = active
+        var problemStages = current
             .SelectMany(p => ProblemStagesForParticipant(p, today))
             .OrderBy(p => p.PlannedEnd ?? DateOnly.MaxValue)
             .ToList();
 
-        var outstandingCount = participants
-            .SelectMany(VisibleDocuments)
-            .Count(IsOutstanding);
+        var outstandingCount = current
+            .SelectMany(p => VisibleDocuments(p).Where(d => IsOutstanding(d, p)))
+            .Count();
 
         var progress = BuildProgress(participants, today);
 
@@ -449,6 +480,8 @@ public static class StudentWorkspaceService
             summary.Organization,
             summary.DateStart,
             summary.DateEnd,
+            StageRows(participant, today).Sum(s => s.PlannedHours),
+            StageRows(participant, today).Sum(s => s.CompletedHours),
             summary.Status,
             summary.StatusLabel,
             summary.ProgressPercent,
@@ -456,6 +489,7 @@ public static class StudentWorkspaceService
             summary.StagesCompleted,
             summary.StagesTotal,
             summary.DocumentsAccepted,
+            VisibleDocuments(participant).Count(d => d.Status == DocumentStatus.Submitted),
             summary.DocumentsTotal,
             summary.DocumentsOutstanding,
             deadlines.FirstOrDefault(),
@@ -506,6 +540,9 @@ public static class StudentWorkspaceService
                 participant.Id,
                 practice.Name,
                 document.Id,
+                document.PracticeStage is { } stage
+                    ? $"{ResolvePracticeCode(practice).Code}.{stage.Order}"
+                    : ResolvePracticeCode(practice).Code,
                 document.Name,
                 reason,
                 document.DueDate);
@@ -513,9 +550,8 @@ public static class StudentWorkspaceService
     }
 
     /// <summary>
-    /// Practice sub-tab code such as "УП.01" or "ПП.02". The kind comes from the practice
-    /// type and the index is the position of the curriculum practice inside its module,
-    /// counting only practices of the same kind.
+    /// Practice sub-tab code such as "УП01" or "ПП02". The kind comes from the practice
+    /// type and the number matches the professional module: ПМ01 contains УП01 and ПП01.
     /// </summary>
     private static (string Kind, int Index, string Code) ResolvePracticeCode(Practice practice)
     {
@@ -525,20 +561,13 @@ public static class StudentWorkspaceService
         var index = 1;
         var curriculumPractice = practice.CurriculumPractice;
         var module = practice.Module ?? curriculumPractice?.ProfessionalModule;
-        if (curriculumPractice != null && module != null)
+        if (module != null)
         {
-            var siblings = module.CurriculumPractices
-                .Where(cp => cp.PracticeTypeId == curriculumPractice.PracticeTypeId)
-                .OrderBy(cp => cp.Order)
-                .ToList();
-            var position = siblings.FindIndex(cp => cp.Id == curriculumPractice.Id);
-            if (position >= 0)
-            {
-                index = position + 1;
-            }
+            var moduleDigits = new string(module.Code.Where(char.IsDigit).ToArray());
+            if (int.TryParse(moduleDigits, out var moduleNumber)) index = moduleNumber;
         }
 
-        return (kind, index, $"{kind}.{index:00}");
+        return (kind, index, $"{kind}{index:00}");
     }
 
     private static ModuleInfo ResolveModule(Practice practice)    {
@@ -568,10 +597,10 @@ public static class StudentWorkspaceService
             .ThenBy(d => d.DocumentType?.Name)
             .ToList();
 
-    private static bool IsOutstanding(Document document) =>
+    private static bool IsOutstanding(Document document, PracticeParticipant participant) =>
         document.DeletedAt == null
         && document.IsRequired
-        && document.Participant?.Status != ParticipantStatus.NotStarted
+        && IsCurrent(participant)
         && (document.Status != DocumentStatus.Accepted || document.PrintStatus != PrintStatus.Accepted);
 
     private static string OutstandingReason(Document document)
@@ -630,41 +659,33 @@ public static class StudentWorkspaceService
     private static List<StageRow> StageRows(PracticeParticipant participant, DateOnly today)
     {
         var practice = participant.Practice!;
-        var code = ResolvePracticeCode(practice).Code;
-        var status = participant.Status switch
+        var stages = practice.Stages.OrderBy(s => s.Order).ToList();
+        if (stages.Count == 0)
         {
-            ParticipantStatus.Completed => StageStatus.Completed,
-            ParticipantStatus.InProgress => StageStatus.InProgress,
-            _ => StageStatus.NotStarted
-        };
-        var overdue = practice.EndDate < today && status != StageStatus.Completed;
-        var returned = VisibleDocuments(participant)
-            .Any(d => d.Status == DocumentStatus.Returned || d.PrintStatus == PrintStatus.Returned);
-        var completedHours = status == StageStatus.Completed
-            ? practice.Hours
-            : status == StageStatus.InProgress
-                ? practice.Hours / 2
-                : 0;
+            var status = practice.Status switch
+            {
+                ParticipantStatus.Completed => StageStatus.Completed,
+                ParticipantStatus.InProgress => StageStatus.InProgress,
+                _ => StageStatus.NotStarted
+            };
+            var completedHours = status switch
+            {
+                StageStatus.Completed => practice.Hours,
+                StageStatus.InProgress => practice.Hours / 2,
+                _ => 0
+            };
+            return [new StageRow(practice.Id, 1, 0, 0, "Этап 1", null, practice.StartDate, practice.EndDate, practice.Hours, completedHours, status, practice.EndDate < today && status != StageStatus.Completed, VisibleDocuments(participant).Any(d => d.Status == DocumentStatus.Returned))];
+        }
 
-        // One practice is exactly one internship stage (УП.01, ПП.01, ...). The curriculum
-        // dates remain inside the practice record; no nested periods are exposed.
-        return
-        [
-            new StageRow(
-                practice.Id,
-                1,
-                0,
-                0,
-                $"{code} · {practice.Name}",
-                null,
-                practice.StartDate,
-                practice.EndDate,
-                practice.Hours,
-                completedHours,
-                status,
-                overdue,
-                overdue || returned)
-        ];
+        return stages.Select(stage =>
+        {
+            var progress = participant.StageProgress.FirstOrDefault(p => p.StageId == stage.Id);
+            var status = progress?.Status ?? StageStatus.NotStarted;
+            var stageDocuments = VisibleDocuments(participant);
+            var returned = stageDocuments.Any(d => d.Status == DocumentStatus.Returned || d.PrintStatus == PrintStatus.Returned);
+            var practiceCode = ResolvePracticeCode(practice).Code;
+            return new StageRow(stage.Id, stage.Order, stage.Course, stage.Semester, $"{practiceCode}.{stage.Order}", stage.Description, stage.PlannedStart, stage.PlannedEnd, stage.PlannedHours, progress?.CompletedHours ?? 0, status, stage.PlannedEnd < today && status != StageStatus.Completed, returned);
+        }).ToList();
     }
 
     private sealed record StageRow(

@@ -1,20 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import {
-  AlertTriangle,
-  ArrowRight,
-  Bell,
-  BriefcaseBusiness,
-  CalendarDays,
-  CheckCircle2,
-  ChevronDown,
-  CircleAlert,
-  Clock3,
-  FileWarning,
-  GraduationCap,
-  TrendingUp,
-} from "lucide-react";
+import { AlertTriangle, ArrowRight, Bell, CalendarDays, ChevronDown, Clock3, FileWarning, GraduationCap } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -56,101 +43,55 @@ export function DashboardView() {
   }
 
   const d = query.data;
-  const hasAnything =
-    d.active.length > 0 ||
-    d.history.length > 0 ||
-    d.upcomingDeadlines.length > 0 ||
-    d.notifications.length > 0 ||
-    d.problemStages.length > 0;
+  const current = d.active.find((item) => item.status === "inProgress") ?? null;
+  const upcoming = d.active.filter((item) => item.participantId !== current?.participantId && item.status !== "inProgress");
 
   return (
     <>
       <PageHeader
         title="Личный кабинет"
         subtitle="Сводка по практикам, срокам и требованиям"
-        actions={
-          <Link href="/progress" className="btn btn-secondary">
-            <TrendingUp size={16} /> Академический прогресс
-          </Link>
-        }
       />
 
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <SummaryCard icon={BriefcaseBusiness} label="Активные практики" value={d.active.length} />
-        <SummaryCard
-          icon={CheckCircle2}
-          label="Завершено практик"
-          value={d.overall.internshipsCompleted}
-          hint={`из ${d.overall.internshipsTotal}`}
-        />
-        <SummaryCard
-          icon={CircleAlert}
-          label="Невыполненные требования"
-          value={d.outstandingCount}
-          tone={d.outstandingCount > 0 ? "warning" : "neutral"}
-          href={d.outstandingCount > 0 ? "/requirements" : undefined}
-        />
-        <SummaryCard
-          icon={Clock3}
-          label="Этапы практик"
-          value={`${d.overall.stagesCompleted}/${d.overall.stagesTotal}`}
-          hint={`${d.overall.completedHours}/${d.overall.plannedHours} ч.`}
-        />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <SummaryCard label="Документы отправлены" value={`${current?.documentsSubmitted ?? 0}/${current?.documentsTotal ?? 0}`} />
+        <SummaryCard label="Документы приняты" value={`${current?.documentsAccepted ?? 0}/${current?.documentsTotal ?? 0}`} />
       </div>
 
-      {!hasAnything ? (
+      {d.problemStages.length > 0 && (
+        <div className="flex flex-col gap-3">
+          {d.problemStages.map((ps) => (
+            <ProblemRow key={`${ps.participantId}-${ps.stageId}`} problem={ps} />
+          ))}
+        </div>
+      )}
+
+      {current ? (
+        <Card className="min-w-0">
+          <div className="card-header">
+            <div>
+              <h2 className="section-title">Текущая практика</h2>
+              <p className="section-subtitle">Основная информация и документы</p>
+            </div>
+          </div>
+          <ActiveInternshipCard item={current} prominent />
+        </Card>
+      ) : (
         <Card>
           <EmptyState
             icon={GraduationCap}
-            title="Пока нет данных по практикам"
-            description="Когда вам назначат практику, здесь появятся сроки, этапы и требования."
+            title="Текущая практика не назначена"
+            description="Преподаватель ещё не начал практику. Предстоящие практики по учебному плану показаны ниже."
           />
-        </Card>
-      ) : null}
-
-      {d.problemStages.length > 0 && (
-        <Card>
-          <div className="card-header">
-            <div>
-              <h2 className="section-title">Требуют внимания</h2>
-              <p className="section-subtitle">Просроченные или проблемные этапы</p>
-            </div>
-          </div>
-          <div className="flex flex-col gap-3">
-            {d.problemStages.map((ps) => (
-              <ProblemRow key={`${ps.participantId}-${ps.stageId}`} problem={ps} />
-            ))}
-          </div>
         </Card>
       )}
 
-      <Card className="min-w-0">
+      {upcoming.length > 0 && <Card className="min-w-0">
         <div className="card-header">
-          <div>
-            <h2 className="section-title">Активные практики</h2>
-            <p className="section-subtitle">Текущий статус, этапы и ближайшие дедлайны</p>
-          </div>
-          <Link
-            href="/internships"
-            className="inline-flex items-center gap-1 text-[13px] font-semibold text-primary hover:text-primary-hover"
-          >
-            Все практики <ArrowRight size={14} />
-          </Link>
+          <h2 className="section-title">Предстоящие практики</h2>
         </div>
-        {d.active.length === 0 ? (
-          <EmptyState
-            icon={BriefcaseBusiness}
-            title="Нет активных практик"
-            description="Активные практики появятся здесь после назначения."
-          />
-        ) : (
-          <div className="flex flex-col gap-4">
-            {d.active.map((item) => (
-              <ActiveInternshipCard key={item.participantId} item={item} />
-            ))}
-          </div>
-        )}
-      </Card>
+        <div className="flex flex-col gap-3">{upcoming.map((item) => <ActiveInternshipCard key={item.participantId} item={item} upcoming />)}</div>
+      </Card>}
 
       <div className="flex flex-col gap-5">
         <CollapsibleCard
@@ -287,7 +228,7 @@ function SummaryCard({
   tone = "neutral",
   href,
 }: {
-  icon: typeof TrendingUp;
+  icon?: typeof Clock3;
   label: string;
   value: string | number;
   hint?: string;
@@ -296,13 +237,7 @@ function SummaryCard({
 }) {
   const content = (
     <div className="flex items-start gap-3">
-      <div
-        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-          tone === "warning" ? "bg-warning-soft text-warning" : "bg-primary-soft text-primary"
-        }`}
-      >
-        <Icon size={20} />
-      </div>
+      {Icon && <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tone === "warning" ? "bg-warning-soft text-warning" : "bg-primary-soft text-primary"}`}><Icon size={20} /></div>}
       <div className="min-w-0">
         <div className="text-[24px] font-bold leading-none text-ink">{value}</div>
         <div className="mt-1 text-[12px] text-muted">{label}</div>
@@ -320,29 +255,32 @@ function SummaryCard({
   return <Card className="p-4">{content}</Card>;
 }
 
-function ActiveInternshipCard({ item }: { item: DashboardInternshipDto }) {
+function ActiveInternshipCard({ item, prominent = false, upcoming = false }: { item: DashboardInternshipDto; prominent?: boolean; upcoming?: boolean }) {
   return (
     <Link
       href={`/internships?participantId=${item.participantId}`}
-      className="block rounded-xl border border-line p-4 transition-colors hover:border-primary/40 hover:bg-[#FAFCFF]"
+      className={`block rounded-xl border border-line transition-colors hover:border-primary/40 hover:bg-[#FAFCFF] ${prominent ? "p-5" : "p-4"}`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[14px] font-semibold text-ink">{item.moduleCode}</span>
+            <span className={`${prominent ? "text-[18px]" : "text-[14px]"} font-semibold text-ink`}>{item.practiceName}</span>
             <StatusPill label={item.statusLabel} tone={participantTone(item.status)} />
           </div>
-          <div className="mt-0.5 text-[13px] text-ink">{item.practiceName}</div>
-          <div className="mt-0.5 text-[12px] text-muted">
-            {item.organization} · {formatDate(item.dateStart)} — {formatDate(item.dateEnd)}
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-ink">
+            <span>{item.organization}</span>
+            <span>{item.plannedHours} ч.</span>
+            {!upcoming && <span>Документы {item.documentsAccepted} из {item.documentsTotal}</span>}
+            <span>{item.currentStage ?? "Этап не указан"}</span>
           </div>
+          <div className="mt-1 text-[12px] text-muted">{formatDate(item.dateStart)} — {formatDate(item.dateEnd)}</div>
         </div>
         <div className="text-right">
           <div className="text-[13px] font-semibold text-ink">
-            Этапы {item.stagesCompleted}/{item.stagesTotal}
+            {item.moduleCode}
           </div>
           <div className="mt-0.5 text-[11px] text-muted">
-            Документы {item.documentsAccepted}/{item.documentsTotal}
+            {item.completedHours}/{item.plannedHours} ч.
           </div>
         </div>
       </div>
@@ -499,16 +437,16 @@ function DeadlineRow({ deadline }: { deadline: DeadlineDto }) {
 function ProblemRow({ problem }: { problem: ProblemStageDto }) {
   return (
     <Link
-      href={`/internships?participantId=${problem.participantId}`}
+      href={`/documents/${problem.stageId}?participantId=${problem.participantId}`}
       className="flex items-start gap-3 rounded-lg border border-danger/20 bg-danger-soft/30 px-3 py-2.5"
     >
       <AlertTriangle size={16} className="mt-0.5 shrink-0 text-danger" />
       <div className="min-w-0 flex-1">
         <div className="text-[13px] font-medium text-ink">
-          {problem.practiceName} — {problem.stageName}
+          {problem.practiceName} · {problem.stageName}
         </div>
         <div className="text-[12px] text-muted">
-          {problem.reason}
+          {problem.reason} · документ: {problem.documentName}
           {problem.plannedEnd ? ` · до ${formatDate(problem.plannedEnd)}` : ""}
         </div>
       </div>

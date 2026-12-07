@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, FileWarning } from "lucide-react";
+import { FileWarning } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, EmptyState } from "@/components/ui";
@@ -15,7 +15,6 @@ type ZoomState = { mode: "fit" } | { mode: "custom"; value: number };
 
 export interface DocumentRendererProps {
   previewUrl: string | null;
-  downloadUrl: string | null;
   fileName: string | null;
   version?: number | null;
   /** Extra classes for the scrolling viewport (inline preview controls its own height). */
@@ -30,7 +29,6 @@ export interface DocumentRendererProps {
  */
 export function DocumentRenderer({
   previewUrl,
-  downloadUrl,
   fileName,
   version,
   viewportClassName = "",
@@ -47,7 +45,6 @@ export function DocumentRenderer({
     <DocumentRendererContent
       key={`${versionedPreviewUrl ?? "empty"}|${fileName ?? ""}`}
       versionedPreviewUrl={versionedPreviewUrl}
-      downloadUrl={downloadUrl}
       fileName={fileName}
       viewportClassName={viewportClassName}
       viewportTestId={viewportTestId}
@@ -57,13 +54,11 @@ export function DocumentRenderer({
 
 function DocumentRendererContent({
   versionedPreviewUrl,
-  downloadUrl,
   fileName,
   viewportClassName,
   viewportTestId,
 }: {
   versionedPreviewUrl: string | null;
-  downloadUrl: string | null;
   fileName: string | null;
   viewportClassName: string;
   viewportTestId?: string;
@@ -190,7 +185,7 @@ function DocumentRendererContent({
         </div>
       </div>
 
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line bg-white px-5 py-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-t border-line bg-white px-5 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -228,11 +223,6 @@ function DocumentRendererContent({
             −
           </button>
         </div>
-        {downloadUrl && (
-          <a href={downloadUrl} download className="btn btn-primary btn-sm">
-            <Download size={15} aria-hidden="true" /> Скачать
-          </a>
-        )}
       </div>
     </div>
   );
