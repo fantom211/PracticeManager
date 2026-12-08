@@ -1,0 +1,17 @@
+node_modules
+.next
+out
+.git
+.gitignore
+npm-debug.log*
+.env
+.env.*
+!.env.example
+README.md
+AGENTS.md
+test-results
+playwright-report
+coverage
+*.tsbuildinfo
+docs
+scripts

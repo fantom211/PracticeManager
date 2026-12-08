@@ -1,0 +1,51 @@
+# .NET
+**/bin/
+**/obj/
+**/TestResults/
+*.user
+*.suo
+*.userprefs
+
+# Local secrets and environment overrides
+.env
+.env.*
+!.env.example
+apps/student-api/PracticeManager.Api/appsettings.Development.json
+apps/student-api/PracticeManager.Api/appsettings.*.local.json
+apps/staff-api/PracticeManager.Staff.Api/appsettings.Development.json
+apps/staff-api/PracticeManager.Staff.Api/appsettings.*.local.json
+
+# Local tooling
+.opencode/
+.playwright-mcp/
+artifacts/
+
+# Node / Next.js
+apps/*/node_modules/
+apps/*/.next/
+apps/*/out/
+apps/*/.env*
+!apps/*/.env.example
+*.tsbuildinfo
+next-env.d.ts
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Generated student document storage (sample-* kept as proof artifacts)
+apps/student-api/PracticeManager.Api/Storage/documents/*
+!apps/student-api/PracticeManager.Api/Storage/documents/sample-*/
+!apps/student-api/PracticeManager.Api/Storage/documents/sample-**/
+
+# IDE / OS
+.vs/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*

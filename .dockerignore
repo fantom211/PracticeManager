@@ -1,0 +1,33 @@
+﻿# Git and tooling
+.git
+.github
+.opencode
+.playwright-mcp
+artifacts
+docs
+tools
+
+# Build output
+**/bin
+**/obj
+**/TestResults
+
+# Dependencies
+**/node_modules
+apps/student-web/.next
+apps/staff-teacher-web/.next
+apps/staff-academic-web/.next
+
+# Secrets and local overrides
+.env
+.env.*
+!.env.example
+**/appsettings.Development*.json
+
+# Runtime data
+apps/student-api/PracticeManager.Api/Storage
+apps/staff-api/storage
+apps/staff-api/logs
+
+# Logs and docs
+*.log
