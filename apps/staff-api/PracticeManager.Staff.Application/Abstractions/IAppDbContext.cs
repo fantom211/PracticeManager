@@ -35,6 +35,7 @@ public interface IAppDbContext
     DbSet<ContractEntity> Contracts { get; }
     DbSet<ContractPremise> ContractPremises { get; }
     DbSet<ContractFile> ContractFiles { get; }
+    DbSet<ContractParticipant> ContractParticipants { get; }
     DbSet<PracticeContract> PracticeContracts { get; }
     DbSet<CollegeSettings> CollegeSettings { get; }
     DbSet<Counter> Counters { get; }

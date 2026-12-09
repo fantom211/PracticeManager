@@ -74,6 +74,9 @@ function seed(): MockStore {
         position: "Преподаватель",
         email: "teacher@example.com",
         phone: "+7 (900) 100-10-10",
+        telegram: "@ivanov_pp",
+        whatsapp: "+7 (900) 100-10-10",
+        vk: "vk.com/ivanov.pp",
       },
       {
         id: id(21),
@@ -83,6 +86,9 @@ function seed(): MockStore {
         position: "Руководитель практики",
         email: "smirnova@example.com",
         phone: "+7 (900) 200-20-20",
+        telegram: "@smirnova_av",
+        whatsapp: "",
+        vk: "",
       },
     ],
     students: [
@@ -111,23 +117,67 @@ function seed(): MockStore {
       {
         id: id(40),
         name: "ООО «Альфа»",
+        fullName: "Общество с ограниченной ответственностью «Альфа»",
+        shortName: "ООО «Альфа»",
+        legalForm: "Общество с ограниченной ответственностью",
+        legalFormGenitive: "Общества с ограниченной ответственностью",
         inn: "3906123456",
+        kpp: "390601001",
+        ogrn: "1023900000001",
+        ogrnip: "",
+        okpo: "12345678",
+        okved: "62.01",
+        website: "https://alfa.example",
         legalAddress: "г. Калининград, ул. Советская, д. 1",
         actualAddress: "г. Калининград, ул. Советская, д. 1",
+        postalAddress: "236000, г. Калининград, ул. Советская, д. 1",
         contactPerson: "Сидоров Алексей Николаевич",
+        contactPersonPosition: "Менеджер по работе с учебными заведениями",
+        contactPersonPhone: "+7 (4012) 55-10-11",
         phone: "+7 (4012) 55-10-10",
         email: "practice@alfa.example",
         directorFullName: "Сидоров Алексей Николаевич",
+        directorShortName: "Сидоров А. Н.",
         directorPosition: "Директор",
+        directorPositionGenitive: "Директора",
+        directorNameGenitive: "Сидорова Алексея Николаевича",
+        directorAuthority: "Устава",
+        directorActingForm: "действующий на основании",
+        practiceSupervisorFullName: "Сидоров Алексей Николаевич",
+        practiceSupervisorPosition: "Руководитель отдела разработки",
+        practiceSupervisorPhone: "+7 (900) 000-00-00",
+        practiceSupervisorEmail: "supervisor@alfa.example",
       },
       {
         id: id(41),
         name: "АО «Бета Софт»",
+        fullName: "Акционерное общество «Бета Софт»",
+        shortName: "АО «Бета Софт»",
+        legalForm: "Акционерное общество",
+        legalFormGenitive: "Акционерного общества",
         inn: "3906123457",
+        kpp: "390601002",
+        ogrn: "1023900000002",
+        okved: "62.02",
+        website: "https://beta.example",
         actualAddress: "г. Калининград, ул. Ленина, д. 12",
+        postalAddress: "236000, г. Калининград, ул. Ленина, д. 12",
         contactPerson: "Орлова Ирина Викторовна",
+        contactPersonPosition: "Офис-менеджер",
+        contactPersonPhone: "+7 (4012) 55-20-21",
         phone: "+7 (4012) 55-20-20",
         email: "office@beta.example",
+        directorFullName: "Орлов Сергей Петрович",
+        directorShortName: "Орлов С. П.",
+        directorPosition: "Генеральный директор",
+        directorPositionGenitive: "Генерального директора",
+        directorNameGenitive: "Орлова Сергея Петровича",
+        directorAuthority: "Устава",
+        directorActingForm: "действующий на основании",
+        practiceSupervisorFullName: "Орлова Ирина Викторовна",
+        practiceSupervisorPosition: "Руководитель практики",
+        practiceSupervisorPhone: "+7 (900) 200-30-30",
+        practiceSupervisorEmail: "practice@beta.example",
       },
     ],
     "professional-modules": [
@@ -249,7 +299,7 @@ function seed(): MockStore {
     contracts: [
       {
         id: id(200),
-        number: "12/2026",
+        number: "010926",
         organizationId: id(40),
         startDate: "2026-09-01",
         endDate: "2027-08-31",
@@ -259,7 +309,7 @@ function seed(): MockStore {
       },
       {
         id: id(201),
-        number: "13/2026",
+        number: "010127",
         organizationId: id(41),
         startDate: "2027-01-01",
         endDate: "2027-12-31",
@@ -286,11 +336,28 @@ function seed(): MockStore {
         id: id(400),
         fullName: "Янтарный технический колледж",
         shortName: "ЯТК",
+        collegeType: "Колледж",
         city: "Калининград",
         legalAddress: "ул. Советская, д. 1",
+        actualAddress: "ул. Советская, д. 1",
         phone: "+7 (4012) 00-00-00",
         email: "info@example.com",
         directorFullName: "Козлов Виктор Иванович",
+        directorPosition: "Директор",
+        programLevel: "СПО",
+        programKind: "Основная образовательная программа",
+        colleges: [
+          {
+            id: id(401),
+            fullName: "Калининградский техникум информационных технологий",
+            shortName: "КТИТ",
+            collegeType: "Техникум",
+            city: "Калининград",
+            legalAddress: "ул. Лесная, д. 7",
+            phone: "+7 (4012) 00-00-01",
+            email: "info@ktit.example",
+          },
+        ],
       },
     ],
   };
@@ -424,7 +491,12 @@ function seed(): MockStore {
             documentTypeId: type.id,
             name: type.name,
             status,
-            printStatus: "notSubmitted",
+            printStatus:
+              status === "submitted"
+                ? "submitted"
+                : status === "accepted"
+                  ? "accepted"
+                  : "notSubmitted",
             dueDate: "2026-12-20",
             currentVersionId: status === "notUploaded" ? null : version,
             isRequired: true,
@@ -443,6 +515,14 @@ function seed(): MockStore {
         });
       });
   });
+  const seededContract = tables.contracts.find(
+    (contract) => contract.id === id(200),
+  );
+  if (seededContract)
+    seededContract.participantIds = tables.participants
+      .filter((participant) => participant.practiceId === id(90))
+      .slice(0, 2)
+      .map((participant) => participant.id);
   return {
     tables,
     files,
@@ -508,6 +588,41 @@ export async function withStore<T>(
       })),
     );
     ensureStagePeriods(runtime.data);
+    for (const teacher of runtime.data.tables.teachers ?? []) {
+      teacher.telegram ??= "";
+      teacher.whatsapp ??= "";
+      teacher.vk ??= "";
+    }
+    for (const organization of runtime.data.tables.organizations ?? []) {
+      for (const key of [
+        "fullName",
+        "shortName",
+        "legalForm",
+        "legalFormGenitive",
+        "kpp",
+        "ogrnip",
+        "okpo",
+        "okved",
+        "website",
+        "postalAddress",
+        "contactPersonPosition",
+        "contactPersonPhone",
+        "directorShortName",
+        "directorPositionGenitive",
+        "directorNameGenitive",
+        "directorAuthority",
+        "directorActingForm",
+        "practiceSupervisorFullName",
+        "practiceSupervisorPosition",
+        "practiceSupervisorPhone",
+        "practiceSupervisorEmail",
+      ])
+        organization[key] ??= "";
+    }
+    for (const settings of runtime.data.tables.settings ?? []) {
+      settings.collegeType ??= "Колледж";
+      settings.colleges ??= [];
+    }
     const working = write ? structuredClone(runtime.data) : runtime.data;
     const result = await action(working);
     if (write) {

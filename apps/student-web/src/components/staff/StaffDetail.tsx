@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -37,6 +37,7 @@ import {
   Cell,
   DeleteButton,
   FileList,
+  Modal,
   Pill,
   RecordForm,
   StaffState,
@@ -137,8 +138,9 @@ export function StaffDetail({
           : resource === "contracts"
             ? [
                 ["overview", "Реквизиты"],
-                ["files", "Файлы"],
                 ["practices", "Практики"],
+                ["participants", "Студенты"],
+                ["files", "Файлы"],
               ]
             : [["overview", "Информация"]];
   const editing = (
@@ -152,6 +154,17 @@ export function StaffDetail({
   const versions = Array.isArray(selectedVersion) ? selectedVersion : [];
   const current =
     versions.find((v) => v.id === row?.currentVersionId) ?? versions.at(-1);
+  const contractParticipants = Array.isArray(query.data?.participants)
+    ? (query.data.participants as Row[]).map((participant) => ({
+        ...participant,
+        studentName: participant.studentName ?? participant.fullName,
+      }))
+    : [];
+  const contractPracticeIds = Array.isArray(row?.practiceIds)
+    ? (row.practiceIds as Value[]).map(String)
+    : Array.isArray(query.data?.practices)
+      ? (query.data.practices as Row[]).map((practice) => String(practice.id))
+      : [];
   const listHref =
     resource === "participants"
       ? `/staff/practices/${row?.practiceId}?tab=participants`
@@ -478,6 +491,15 @@ export function StaffDetail({
                       </div>
                     ))}
                   </dl>
+                  {resource === "organizations" && (
+                    <OrganizationContracts organizationId={id} />
+                  )}
+                  {resource === "teachers" && (
+                    <TeacherPractices teacherId={id} />
+                  )}
+                  {resource === "students" && (
+                    <StudentPractices studentId={id} />
+                  )}
                   {resource === "practices" && (
                     <>
                       <div className="staff-section-heading">
@@ -959,6 +981,36 @@ export function StaffDetail({
               {resource === "curriculum-plans" && tab === "import" && (
                 <ImportPanel planId={id} />
               )}
+              {resource === "contracts" && tab === "participants" && (
+                <>
+                  <div className="staff-section-heading">
+                    <h2>Студенты по договору</h2>
+                    <ContractParticipantsEditor
+                      contractId={id}
+                      practiceIds={contractPracticeIds}
+                      selected={
+                        contractParticipants.map((p) => String(p.id))
+                      }
+                    />
+                  </div>
+                  <StaffState
+                    loading={query.isPending}
+                    empty={contractParticipants.length === 0}
+                  />
+                  {contractParticipants.length > 0 && (
+                    <StaffTable
+                      rows={contractParticipants}
+                      columns={[
+                        "studentName",
+                        "practiceName",
+                        "status",
+                        "progressPercent",
+                      ]}
+                      href={(p) => `/staff/participants/${p.id}`}
+                    />
+                  )}
+                </>
+              )}
               {resource === "contracts" && tab === "files" && (
                 <FileList resource="contracts" id={id} />
               )}
@@ -1301,5 +1353,216 @@ function ImportPanel({ planId }: { planId: string }) {
         </>
       )}
     </section>
+  );
+}
+
+
+function OrganizationContracts({ organizationId }: { organizationId: string }) {
+  const q = useQuery({
+    queryKey: ["staff", "context", "organizations", organizationId],
+    queryFn: () =>
+      staffRequest<{ organization: Row; contracts: Row[] }>(
+        `organizations/${organizationId}/contracts`,
+      ),
+  });
+  return (
+    <>
+      <div className="staff-section-heading">
+        <h2>Договоры организации</h2>
+      </div>
+      <StaffState
+        loading={q.isPending}
+        error={q.error}
+        empty={q.data?.contracts.length === 0}
+      />
+      {q.data && q.data.contracts.length > 0 && (
+        <StaffTable
+          rows={q.data.contracts}
+          columns={["number", "startDate", "endDate", "status"]}
+          href={(contract) => `/staff/contracts/${contract.id}`}
+        />
+      )}
+    </>
+  );
+}
+
+function TeacherPractices({ teacherId }: { teacherId: string }) {
+  const q = useQuery({
+    queryKey: ["staff", "context", "teachers", teacherId],
+    queryFn: () =>
+      staffRequest<{ teacher: Row; practices: Row[] }>(
+        `teachers/${teacherId}/practices`,
+      ),
+  });
+  return (
+    <>
+      <div className="staff-section-heading">
+        <h2>Практики преподавателя</h2>
+      </div>
+      <StaffState
+        loading={q.isPending}
+        error={q.error}
+        empty={q.data?.practices.length === 0}
+      />
+      {q.data && q.data.practices.length > 0 && (
+        <StaffTable
+          rows={q.data.practices}
+          columns={["name", "groupName", "startDate", "endDate", "status"]}
+          href={(practice) => `/staff/practices/${practice.id}`}
+        />
+      )}
+    </>
+  );
+}
+
+function StudentPractices({ studentId }: { studentId: string }) {
+  const q = useQuery({
+    queryKey: ["staff", "context", "students", studentId],
+    queryFn: () =>
+      staffRequest<{ student: Row; participations: Row[] }>(
+        `students/${studentId}/practices`,
+      ),
+  });
+  return (
+    <>
+      <div className="staff-section-heading">
+        <h2>Практики студента</h2>
+      </div>
+      <StaffState
+        loading={q.isPending}
+        error={q.error}
+        empty={q.data?.participations.length === 0}
+      />
+      {q.data && q.data.participations.length > 0 && (
+        <StaffTable
+          rows={q.data.participations}
+          columns={[
+            "practiceName",
+            "organizationName",
+            "startDate",
+            "endDate",
+            "status",
+          ]}
+          href={(participation) =>
+            `/staff/participants/${participation.participantId}`
+          }
+        />
+      )}
+    </>
+  );
+}
+
+function ContractParticipantsEditor({
+  contractId,
+  practiceIds,
+  selected,
+}: {
+  contractId: string;
+  practiceIds: string[];
+  selected: string[];
+}) {
+  const lookups = useLookups();
+  const cache = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [values, setValues] = useState<string[]>(selected);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const candidates = (lookups.data?.participants ?? []).filter((participant) =>
+    practiceIds.includes(String(participant.practiceId)),
+  );
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      await staffRequest(`contracts/${contractId}/participants`, {
+        method: "PUT",
+        body: JSON.stringify({ participantIds: values }),
+      });
+      await cache.invalidateQueries({
+        queryKey: ["staff", "detail", "contracts", contractId],
+      });
+      setOpen(false);
+    } catch (reason) {
+      setError((reason as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <button
+        className="btn btn-secondary"
+        disabled={!practiceIds.length || lookups.isPending}
+        onClick={() => {
+          setValues(selected);
+          setError(null);
+          setOpen(true);
+        }}
+      >
+        <Pencil size={16} />
+        Изменить состав
+      </button>
+      {open && (
+        <Modal
+          title="Студенты по договору"
+          onClose={() => setOpen(false)}
+        >
+          <div className="p-5">
+            <p className="mb-4 text-[14px] text-muted">
+              Отметьте студентов, которые будут указаны в договоре. Состав можно
+              менять до активации договора.
+            </p>
+            {candidates.length ? (
+              <div className="contract-participants-list">
+                {candidates.map((participant) => (
+                  <label key={participant.id}>
+                    <input
+                      type="checkbox"
+                      checked={values.includes(String(participant.id))}
+                      onChange={(event) =>
+                        setValues((ids) =>
+                          event.target.checked
+                            ? [...ids, String(participant.id)]
+                            : ids.filter(
+                                (id) => id !== String(participant.id),
+                              ),
+                        )
+                      }
+                    />
+                    <span>{String(participant.name ?? "Студент")}</span>
+                  </label>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[13px] text-muted">
+                В практиках договора пока нет студентов.
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="staff-form-error">
+                {error}
+              </p>
+            )}
+          </div>
+          <div className="staff-modal-footer">
+            <button
+              className="btn btn-secondary"
+              disabled={busy}
+              onClick={() => setOpen(false)}
+            >
+              Отмена
+            </button>
+            <button
+              className="btn btn-primary"
+              disabled={busy}
+              onClick={() => void save()}
+            >
+              <CheckCircle2 size={16} />
+              {busy ? "Сохранение…" : "Сохранить"}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }

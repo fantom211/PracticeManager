@@ -44,6 +44,9 @@ public class Teacher
     public string? Position { get; set; }
     public string? Phone { get; set; }
     public string? Email { get; set; }
+    public string? Telegram { get; set; }
+    public string? WhatsApp { get; set; }
+    public string? Vk { get; set; }
 }
 
 public class Organization
@@ -74,6 +77,12 @@ public class Organization
     public string? PostalAddress { get; set; }
     public string? ContactPersonPosition { get; set; }
     public string? ContactPersonPhone { get; set; }
+    public string? Ogrnip { get; set; }
+    public string? Website { get; set; }
+    public string? PracticeSupervisorFullName { get; set; }
+    public string? PracticeSupervisorPosition { get; set; }
+    public string? PracticeSupervisorPhone { get; set; }
+    public string? PracticeSupervisorEmail { get; set; }
 }
 
 public class PracticeType

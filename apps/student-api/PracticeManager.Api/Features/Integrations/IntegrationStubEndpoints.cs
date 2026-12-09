@@ -27,7 +27,7 @@ public static class IntegrationStubEndpoints
             mode = "stub",
             practices = await db.Practices.AsNoTracking().Select(p => new
             {
-                p.Id, p.GroupId, p.TeacherId, p.CurriculumPracticeId, p.ProfessionalModuleId,
+                p.Id, p.GroupId, p.TeacherId, p.CurriculumPracticeId,
                 p.Name, p.StartDate, p.EndDate, p.Hours,
                 stages = p.Stages.Select(s => new { s.Id, s.Order, s.Name, s.Course, s.Semester,
                     s.PlannedStart, s.PlannedEnd, s.PlannedHours, s.IsArchived })

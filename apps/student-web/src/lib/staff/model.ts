@@ -166,7 +166,14 @@ export const resources: Record<string, Resource> = {
     singular: "Преподаватель",
     admin: true,
     columns: ["lastName", "firstName", "position", "phone", "email"],
-    fields: [...person, { key: "position", label: "Должность" }, ...contact],
+    fields: [
+      ...person,
+      { key: "position", label: "Должность" },
+      ...contact,
+      { key: "telegram", label: "Telegram" },
+      { key: "whatsapp", label: "WhatsApp" },
+      { key: "vk", label: "ВКонтакте" },
+    ],
   },
   specialties: {
     title: "Специальности",
@@ -185,13 +192,50 @@ export const resources: Record<string, Resource> = {
     columns: ["name", "inn", "actualAddress", "contactPerson", "phone"],
     fields: [
       name,
+      { key: "fullName", label: "Полное наименование" },
+      { key: "shortName", label: "Краткое наименование" },
+      { key: "legalForm", label: "Организационно-правовая форма" },
+      { key: "legalFormGenitive", label: "Правовая форма (род. падеж)" },
       { key: "inn", label: "ИНН" },
+      { key: "kpp", label: "КПП" },
       { key: "ogrn", label: "ОГРН" },
+      { key: "ogrnip", label: "ОГРНИП" },
+      { key: "okpo", label: "ОКПО" },
+      { key: "okved", label: "ОКВЭД" },
+      { key: "website", label: "Сайт" },
       { key: "legalAddress", label: "Юридический адрес", type: "textarea" },
       { key: "actualAddress", label: "Фактический адрес", type: "textarea" },
+      { key: "postalAddress", label: "Почтовый адрес", type: "textarea" },
       { key: "contactPerson", label: "Контактное лицо" },
+      { key: "contactPersonPosition", label: "Должность контактного лица" },
+      { key: "contactPersonPhone", label: "Телефон контактного лица" },
       { key: "directorFullName", label: "ФИО руководителя" },
+      { key: "directorShortName", label: "Краткое ФИО руководителя" },
       { key: "directorPosition", label: "Должность руководителя" },
+      {
+        key: "directorPositionGenitive",
+        label: "Должность руководителя (род. падеж)",
+      },
+      { key: "directorNameGenitive", label: "ФИО руководителя (род. падеж)" },
+      { key: "directorAuthority", label: "Основание полномочий" },
+      { key: "directorActingForm", label: "Форма исполнения обязанностей" },
+      {
+        key: "practiceSupervisorFullName",
+        label: "Руководитель практики от организации",
+      },
+      {
+        key: "practiceSupervisorPosition",
+        label: "Должность руководителя практики",
+      },
+      {
+        key: "practiceSupervisorPhone",
+        label: "Телефон руководителя практики",
+      },
+      {
+        key: "practiceSupervisorEmail",
+        label: "Email руководителя практики",
+        type: "email",
+      },
       ...contact,
     ],
   },
@@ -475,6 +519,37 @@ export const columnLabels: Record<string, string> = {
   stageOrder: "Этап",
   externalSupervisorName: "Руководитель от организации",
   notes: "Примечание",
+  fullName: "Полное наименование",
+  shortName: "Краткое наименование",
+  legalForm: "Правовая форма",
+  legalFormGenitive: "Правовая форма (род. п.)",
+  kpp: "КПП",
+  ogrnip: "ОГРНИП",
+  okpo: "ОКПО",
+  okved: "ОКВЭД",
+  website: "Сайт",
+  postalAddress: "Почтовый адрес",
+  contactPersonPosition: "Должность контактного лица",
+  contactPersonPhone: "Телефон контактного лица",
+  directorShortName: "Краткое ФИО руководителя",
+  directorPosition: "Должность руководителя",
+  directorPositionGenitive: "Должность руководителя (род. п.)",
+  directorNameGenitive: "ФИО руководителя (род. п.)",
+  directorAuthority: "Основание полномочий",
+  directorActingForm: "Форма исполнения обязанностей",
+  practiceSupervisorFullName: "Руководитель практики",
+  practiceSupervisorPosition: "Должность руководителя практики",
+  practiceSupervisorPhone: "Телефон руководителя практики",
+  practiceSupervisorEmail: "Email руководителя практики",
+  telegram: "Telegram",
+  whatsapp: "WhatsApp",
+  vk: "ВКонтакте",
+  collegeType: "Тип колледжа",
+  groupName: "Группа",
+  practiceName: "Практика",
+  organizationName: "Организация",
+  progressPercent: "Прогресс, %",
+  studentName: "Студент",
 };
 export const displayName = (row: Row) =>
   String(
@@ -499,3 +574,24 @@ export function text(value: Value | undefined): string {
     return new Date(value).toLocaleDateString("ru-RU");
   return String(value);
 }
+export function contractNumber(date = new Date()): string {
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const year = String(date.getFullYear()).slice(-2);
+  return `${day}${month}${year}`;
+}
+export function documentReady(document: Row): boolean {
+  const status = String(document.status ?? "");
+  const printStatus = String(document.printStatus ?? "");
+  return (
+    ["submitted", "accepted"].includes(status) &&
+    ["submitted", "accepted"].includes(printStatus)
+  );
+}
+export const collegeTypes = [
+  "Колледж",
+  "Техникум",
+  "Училище",
+  "Институт",
+  "Академия",
+];

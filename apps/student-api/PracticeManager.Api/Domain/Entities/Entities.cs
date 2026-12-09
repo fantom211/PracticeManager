@@ -179,13 +179,13 @@ public class PracticeParticipant
     public Practice? Practice { get; set; }
     public Guid StudentId { get; set; }
     public Student? Student { get; set; }
-    public Guid OrganizationId { get; set; }
+    public Guid? OrganizationId { get; set; }
     public Organization? Organization { get; set; }
     public string? ExternalSupervisorName { get; set; }
     public string? ExternalSupervisorPosition { get; set; }
     public string? ExternalSupervisorPhone { get; set; }
     public ParticipantStatus Status { get; set; }
-    public AssessmentResult Result { get; set; }
+    public AssessmentResult? Result { get; set; }
     public int ProgressPercent { get; set; }
     public Guid? CurrentStageId { get; set; }
     public PracticeStage? CurrentStage { get; set; }

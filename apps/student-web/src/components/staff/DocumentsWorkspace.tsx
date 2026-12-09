@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Download, RotateCcw, Upload } from "lucide-react";
 import { staffFileUrl, staffRequest } from "@/lib/staff/client";
 import type { Row } from "@/lib/staff/model";
-import { text } from "@/lib/staff/model";
+import { documentReady, text } from "@/lib/staff/model";
 import { useToast } from "@/components/ToastProvider";
 import { groupName, useWorkspace, type Workspace } from "./PracticeWorkspace";
 import { Modal, Pill, StaffState, StaffTitle, useStaffAction } from "./StaffUI";
@@ -36,6 +36,7 @@ function DocumentsContent({
   participantId?: string;
 }) {
   const params = useSearchParams(),
+    router = useRouter(),
     action = useStaffAction();
   const [category, setCategory] = useState("");
   const [group, setGroup] = useState(""),
@@ -307,7 +308,39 @@ function DocumentsContent({
               </thead>
               <tbody>
                 {rows.map((d) => (
-                  <tr key={d.id}>
+                  <tr
+                    key={d.id}
+                    className={[
+                      "staff-table-row-link",
+                      documentReady(d) ? "student-doc-ready" : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                    role="link"
+                    tabIndex={0}
+                    onClick={(event) => {
+                      const target = event.target as HTMLElement;
+                      if (
+                        target.closest(
+                          "a,button,input,select,textarea,label,[role='button']",
+                        )
+                      )
+                        return;
+                      router.push(`/staff/documents/${d.id}`);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key !== "Enter" && event.key !== " ") return;
+                      const target = event.target as HTMLElement;
+                      if (
+                        target.closest(
+                          "a,button,input,select,textarea,label",
+                        )
+                      )
+                        return;
+                      event.preventDefault();
+                      router.push(`/staff/documents/${d.id}`);
+                    }}
+                  >
                     <td>
                       <input
                         type="checkbox"

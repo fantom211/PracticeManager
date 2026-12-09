@@ -201,6 +201,7 @@ internal sealed class CollegeSettingsConfig : IEntityTypeConfiguration<CollegeSe
         b.Column(x => x.City, "city");
         b.Column(x => x.ProgramLevel, "program_level");
         b.Column(x => x.ProgramKind, "program_kind");
+        b.Column(x => x.CollegeType, "college_type");
         b.Column(x => x.UpdatedAt, "updated_at");
     }
 }

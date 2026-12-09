@@ -12,6 +12,11 @@ internal static class IntegrationConfigurations
         Map<TeacherComment>(model, "teacher_comments");
         Map<TeacherNotification>(model, "teacher_notifications");
         Map<StudentEventReceipt>(model, "student_event_receipts");
+        Map<ContractParticipant>(model, "contract_participants");
+        model.Entity<ContractParticipant>().HasIndex(x => new { x.ContractId, x.ParticipantId }).IsUnique();
+        model.Entity<ContractParticipant>().HasIndex(x => x.ParticipantId);
+        model.Entity<ContractParticipant>().HasOne<ContractEntity>().WithMany().HasForeignKey(x => x.ContractId).OnDelete(DeleteBehavior.Cascade);
+        model.Entity<ContractParticipant>().HasOne<PracticeParticipant>().WithMany().HasForeignKey(x => x.ParticipantId).OnDelete(DeleteBehavior.Restrict);
         model.Entity<StudentEventReceipt>().Property(x => x.Payload).HasColumnType("jsonb");
         model.Entity<PracticeTypeDocumentRequirement>().Property(x => x.Order).HasColumnName("order");
         model.Entity<PracticeTypeDocumentRequirement>().Property(x => x.StageOrder).HasColumnName("stage_order");

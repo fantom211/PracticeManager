@@ -37,6 +37,7 @@ public sealed class AppDbContext : DbContext, IAppDbContext
     public DbSet<ContractEntity> Contracts => Set<ContractEntity>();
     public DbSet<ContractPremise> ContractPremises => Set<ContractPremise>();
     public DbSet<ContractFile> ContractFiles => Set<ContractFile>();
+    public DbSet<ContractParticipant> ContractParticipants => Set<ContractParticipant>();
     public DbSet<PracticeContract> PracticeContracts => Set<PracticeContract>();
     public DbSet<CollegeSettings> CollegeSettings => Set<CollegeSettings>();
     public DbSet<Counter> Counters => Set<Counter>();

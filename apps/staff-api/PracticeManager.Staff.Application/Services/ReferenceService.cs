@@ -123,6 +123,51 @@ public sealed class ReferenceService : IReferenceService
         return settings;
     }
 
+    public async Task<object> GetContextAsync(string entity, Guid id, CancellationToken cancellationToken = default)
+    {
+        switch (entity.ToLowerInvariant())
+        {
+            case "organizations":
+            {
+                var organization = await _db.Organizations.FindAsync([id], cancellationToken)
+                                   ?? throw Errors.NotFound("Организация не найдена");
+                var contracts = await _db.Contracts.AsNoTracking().Where(c => c.OrganizationId == id)
+                    .OrderByDescending(c => c.ValidFrom).ToListAsync(cancellationToken);
+                return new { organization, contracts };
+            }
+            case "teachers":
+            {
+                var teacher = await _db.Teachers.FindAsync([id], cancellationToken)
+                              ?? throw Errors.NotFound("Преподаватель не найден");
+                var practices = await (from p in _db.Practices.AsNoTracking()
+                                       join g in _db.StudentGroups.AsNoTracking() on p.GroupId equals g.Id into groups
+                                       from g in groups.DefaultIfEmpty()
+                                       where p.TeacherId == id
+                                       orderby p.StartDate descending
+                                       select new { p.Id, p.Name, p.GroupId, GroupName = g == null ? null : g.Name, p.StartDate, p.EndDate, p.Status, p.Hours, p.Course })
+                    .ToListAsync(cancellationToken);
+                return new { teacher, practices };
+            }
+            case "students":
+            {
+                var student = await _db.Students.FindAsync([id], cancellationToken)
+                              ?? throw Errors.NotFound("Студент не найден");
+                var participations = await (from p in _db.PracticeParticipants.AsNoTracking()
+                                            join pr in _db.Practices.AsNoTracking() on p.PracticeId equals pr.Id
+                                            join o in _db.Organizations.AsNoTracking() on p.OrganizationId equals o.Id into orgs
+                                            from o in orgs.DefaultIfEmpty()
+                                            where p.StudentId == id
+                                            orderby pr.StartDate descending
+                                            select new { ParticipantId = p.Id, p.PracticeId, PracticeName = pr.Name, pr.StartDate, pr.EndDate,
+                                                p.Status, p.ProgressPercent, OrganizationId = p.OrganizationId, OrganizationName = o == null ? null : o.Name })
+                    .ToListAsync(cancellationToken);
+                return new { student, participations };
+            }
+            default:
+                throw Errors.NotFound("Для этого справочника связанные данные не поддерживаются");
+        }
+    }
+
     private async Task<object?> FindAsync(string entity, Guid id, CancellationToken cancellationToken)
         => entity.ToLowerInvariant() switch
         {

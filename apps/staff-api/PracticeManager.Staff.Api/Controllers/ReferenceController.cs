@@ -50,7 +50,6 @@ public sealed class ReferenceController : StaffControllerBase
 
     /// <summary>Reads college settings.</summary>
     [HttpGet("api/v1/settings/college")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetCollege(CancellationToken cancellationToken)
         => Ok(await _service.GetCollegeSettingsAsync(cancellationToken));
 
@@ -59,4 +58,19 @@ public sealed class ReferenceController : StaffControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateCollege([FromBody] JsonElement body, CancellationToken cancellationToken)
         => Ok(await _service.UpdateCollegeSettingsAsync(body, cancellationToken));
+
+    /// <summary>Lists contracts of an organization.</summary>
+    [HttpGet("api/v1/organizations/{id:guid}/contracts")]
+    public async Task<IActionResult> OrganizationContracts(Guid id, CancellationToken cancellationToken)
+        => Ok(await _service.GetContextAsync("organizations", id, cancellationToken));
+
+    /// <summary>Lists practices led by a teacher.</summary>
+    [HttpGet("api/v1/teachers/{id:guid}/practices")]
+    public async Task<IActionResult> TeacherPractices(Guid id, CancellationToken cancellationToken)
+        => Ok(await _service.GetContextAsync("teachers", id, cancellationToken));
+
+    /// <summary>Lists practices a student participates in.</summary>
+    [HttpGet("api/v1/students/{id:guid}/practices")]
+    public async Task<IActionResult> StudentPractices(Guid id, CancellationToken cancellationToken)
+        => Ok(await _service.GetContextAsync("students", id, cancellationToken));
 }

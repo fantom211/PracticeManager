@@ -36,6 +36,37 @@ const json = (value: unknown, status = 200) =>
 const one = (store: MockStore, table: string, id: string) =>
   store.tables[table]?.find((r) => r.id === id) ??
   fail(404, "Запись не найдена.");
+function contractParticipants(store: MockStore, contract: Row): Row[] {
+  const practiceIds = Array.isArray(contract.practiceIds)
+    ? contract.practiceIds.map(String)
+    : [];
+  const explicit = Array.isArray(contract.participantIds)
+    ? contract.participantIds.map(String)
+    : null;
+  const participants = store.tables.participants.filter((participant) =>
+    explicit
+      ? explicit.includes(participant.id)
+      : practiceIds.includes(String(participant.practiceId)),
+  );
+  return participants.map((participant) => {
+    const student = store.tables.students.find(
+      (item) => item.id === participant.studentId,
+    );
+    const practice = store.tables.practices.find(
+      (item) => item.id === participant.practiceId,
+    );
+    return {
+      id: participant.id,
+      practiceId: participant.practiceId,
+      practiceName: practice?.name ?? "Практика",
+      studentId: participant.studentId,
+      fullName: student ? displayName(student) : "Студент",
+      studentName: student ? displayName(student) : "Студент",
+      status: participant.status,
+      progressPercent: participant.progressPercent ?? 0,
+    };
+  });
+}
 const table = (store: MockStore, name: string) =>
   store.tables[name] ?? fail(404, "Раздел не найден.");
 function practiceFor(
@@ -166,7 +197,7 @@ function list(
     const value = url.searchParams.get(key);
     if (value) items = items.filter((row) => row[key] === value);
   }
-  if (search)
+  if (search && resource !== "contracts")
     items = items.filter((row) =>
       Object.values(row).some(
         (value) =>
@@ -174,6 +205,34 @@ function list(
           value.toLocaleLowerCase().includes(search),
       ),
     );
+  if (resource === "contracts") {
+    const organizationName = (
+      url.searchParams.get("organizationName") ?? ""
+    ).toLocaleLowerCase();
+    const inn = (url.searchParams.get("inn") ?? "").toLocaleLowerCase();
+    items = items.filter((row) => {
+      const organization = store.tables.organizations.find(
+        (item) => item.id === row.organizationId,
+      );
+      if (inn && !String(organization?.inn ?? "").includes(inn)) return false;
+      if (
+        organizationName &&
+        !`${organization?.name ?? ""} ${organization?.fullName ?? ""}`
+          .toLocaleLowerCase()
+          .includes(organizationName)
+      )
+        return false;
+      if (!search) return true;
+      return (
+        String(row.number ?? "")
+          .toLocaleLowerCase()
+          .includes(search) ||
+        `${organization?.name ?? ""} ${organization?.fullName ?? ""} ${organization?.inn ?? ""}`
+          .toLocaleLowerCase()
+          .includes(search)
+      );
+    });
+  }
   const page = Math.max(1, Number(url.searchParams.get("page")) || 1),
     pageSize = Math.min(
       200,
@@ -379,6 +438,84 @@ export async function mockStaffRequest(
             )
             .sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate))),
         });
+      }
+      if (
+        method === "GET" &&
+        id &&
+        resource === "organizations" &&
+        child === "contracts"
+      ) {
+        const organization = one(store, "organizations", id);
+        requireAccess(store, user, "organizations", organization);
+        return json({
+          organization,
+          contracts: store.tables.contracts.filter(
+            (contract) => contract.organizationId === id,
+          ),
+        });
+      }
+      if (
+        method === "GET" &&
+        id &&
+        child === "practices" &&
+        resource === "teachers"
+      ) {
+        if (user.role !== "admin" && user.teacherId !== id)
+          fail(403, "Нет доступа к практикам преподавателя.");
+        const teacher = one(store, "teachers", id);
+        const practices = store.tables.practices
+          .filter((practice) => practice.teacherId === id)
+          .map((practice) => ({
+            ...practice,
+            groupName:
+              store.tables.groups.find((group) => group.id === practice.groupId)
+                ?.name ?? "",
+          }));
+        return json({ teacher, practices });
+      }
+      if (
+        method === "GET" &&
+        id &&
+        child === "practices" &&
+        resource === "students"
+      ) {
+        const student = one(store, "students", id);
+        const participations = store.tables.participants
+          .filter((participant) => participant.studentId === id)
+          .map((participant) => {
+            const practice: Row | undefined = store.tables.practices.find(
+              (item) => item.id === participant.practiceId,
+            );
+            const organization = store.tables.organizations.find(
+              (item) => item.id === participant.organizationId,
+            );
+            return {
+              participantId: participant.id,
+              practiceId: participant.practiceId,
+              practiceName: practice?.name ?? "Практика",
+              professionalModule: practice?.professionalModule ?? "",
+              groupId: practice?.groupId ?? student.groupId,
+              startDate: practice?.startDate ?? null,
+              endDate: practice?.endDate ?? null,
+              status: participant.status,
+              progressPercent: participant.progressPercent ?? 0,
+              organizationId: participant.organizationId ?? null,
+              organizationName: organization?.name ?? null,
+            };
+          });
+        if (
+          user.role !== "admin" &&
+          !participations.some((participation) =>
+            visible(
+              store,
+              user,
+              "participants",
+              one(store, "participants", String(participation.participantId)),
+            ),
+          )
+        )
+          fail(403, "Нет доступа к практикам студента.");
+        return json({ student, participations });
       }
       if (resource === "settings" && id === "college") {
         admin();
@@ -1055,6 +1192,31 @@ export async function mockStaffRequest(
         changed(resource, id);
         return json(row);
       }
+      if (resource === "contracts" && id && child === "participants") {
+        admin();
+        const contract = one(store, resource, id);
+        if (method === "GET")
+          return json(contractParticipants(store, contract));
+        if (!["PUT", "POST", "PATCH"].includes(method))
+          fail(405, "Операция не поддерживается.");
+        if (!Array.isArray(body.participantIds))
+          fail(400, "Передайте список студентов.");
+        if (!["draft", "onApproval"].includes(String(contract.status)))
+          fail(409, "Состав студентов можно менять только до активации договора.");
+        const practiceIds = Array.isArray(contract.practiceIds)
+          ? contract.practiceIds.map(String)
+          : [];
+        if (!practiceIds.length) fail(409, "Сначала свяжите договор с практикой.");
+        const ids = body.participantIds.map(String);
+        for (const participantId of ids) {
+          const participant = one(store, "participants", participantId);
+          if (!practiceIds.includes(String(participant.practiceId)))
+            fail(400, "Студенты должны быть участниками практик договора.");
+        }
+        contract.participantIds = [...new Set(ids)];
+        changed(resource, id);
+        return json(contract);
+      }
       if (resource === "contracts" && id && child === "practices") {
         admin();
         const row = one(store, resource, id);
@@ -1196,6 +1358,17 @@ export async function mockStaffRequest(
               ),
               reviews: store.tables.reviews.filter((r) => r.documentId === id),
             });
+          if (resource === "contracts")
+            return json({
+              contract: row,
+              practices: store.tables.practices.filter((practice) =>
+                (Array.isArray(row.practiceIds)
+                  ? row.practiceIds.map(String)
+                  : []
+                ).includes(practice.id),
+              ),
+              participants: contractParticipants(store, row),
+            });
           return json(row);
         }
         if (config.readonly)
@@ -1239,6 +1412,32 @@ export async function mockStaffRequest(
         if (old) requireAccess(store, user, resource, old);
         const data = { ...old, ...body };
         validate(store, resource, data);
+        if (resource === "contracts" && !old) {
+          const practiceIds = Array.isArray(body.practiceIds)
+            ? [...new Set(body.practiceIds.map(String))]
+            : [];
+          if (!practiceIds.length) fail(400, "Выберите практику договора.");
+          for (const practiceId of practiceIds)
+            one(store, "practices", practiceId);
+          const participantIds = Array.isArray(body.participantIds)
+            ? [...new Set(body.participantIds.map(String))]
+            : [];
+          for (const participantId of participantIds) {
+            const participant = one(store, "participants", participantId);
+            if (!practiceIds.includes(String(participant.practiceId)))
+              fail(400, "Студенты должны быть участниками выбранной практики.");
+          }
+          if (
+            store.tables.contracts.some(
+              (contract) =>
+                contract.organizationId === data.organizationId &&
+                contract.number === data.number,
+            )
+          )
+            fail(409, "Договор с таким номером уже существует для организации.");
+          data.practiceIds = practiceIds;
+          data.participantIds = participantIds;
+        }
         if (resource === "tasks") {
           const participant = one(
             store,

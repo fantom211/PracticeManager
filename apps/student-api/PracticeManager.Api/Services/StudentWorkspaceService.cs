@@ -22,8 +22,8 @@ public static class StudentWorkspaceService
             .Include(p => p.Practice).ThenInclude(pr => pr!.Teacher)
             .Include(p => p.Practice).ThenInclude(pr => pr!.Group).ThenInclude(g => g!.Specialty)
             .Include(p => p.Practice).ThenInclude(pr => pr!.Stages)
-            .Include(p => p.Practice).ThenInclude(pr => pr!.Module).ThenInclude(m => m!.CurriculumPractices)
             .Include(p => p.Practice).ThenInclude(pr => pr!.CurriculumPractice)
+                .ThenInclude(cp => cp!.ProfessionalModule)
             .Include(p => p.Organization)
             .Include(p => p.StageProgress).ThenInclude(sp => sp.Stage)
             .Include(p => p.Assessment)
@@ -51,16 +51,16 @@ public static class StudentWorkspaceService
     /// curriculum membership alone do not make a practice current.
     /// </summary>
     public static bool IsCurrent(PracticeParticipant participant) =>
-        participant.Practice?.Status == ParticipantStatus.InProgress;
+        participant.Status == ParticipantStatus.InProgress;
 
     public static bool IsUpcoming(PracticeParticipant participant) =>
-        participant.Practice?.Status is ParticipantStatus.Assigned or ParticipantStatus.NotStarted;
+        participant.Status is ParticipantStatus.Assigned or ParticipantStatus.NotStarted;
 
     public static bool IsActive(PracticeParticipant participant) =>
         IsCurrent(participant) || IsUpcoming(participant);
 
     public static bool IsCompleted(PracticeParticipant participant) =>
-        participant.Practice?.Status is ParticipantStatus.Completed or ParticipantStatus.Failed;
+        participant.Status is ParticipantStatus.Completed or ParticipantStatus.Failed;
 
     public static InternshipSummary BuildSummary(PracticeParticipant participant, DateOnly today)
     {
@@ -87,8 +87,8 @@ public static class StudentWorkspaceService
             practice.StartDate,
             practice.EndDate,
             participant.Organization?.Name ?? "—",
-            StatusLabels.CamelCase(practice.Status),
-            StatusLabels.Participant(practice.Status),
+            StatusLabels.CamelCase(participant.Status),
+            StatusLabels.Participant(participant.Status),
             ProgressPercent(participant),
             stages.Count,
             completedStages,
@@ -175,8 +175,8 @@ public static class StudentWorkspaceService
                 string.IsNullOrWhiteSpace(participant.ExternalSupervisorName) ? "—" : participant.ExternalSupervisorName!,
                 participant.ExternalSupervisorPosition,
                 participant.ExternalSupervisorPhone),
-            StatusLabels.CamelCase(practice.Status),
-            StatusLabels.Participant(practice.Status),
+            StatusLabels.CamelCase(participant.Status),
+            StatusLabels.Participant(participant.Status),
             ProgressPercent(participant),
             stages.Count,
             completedStages,
@@ -560,7 +560,7 @@ public static class StudentWorkspaceService
 
         var index = 1;
         var curriculumPractice = practice.CurriculumPractice;
-        var module = practice.Module ?? curriculumPractice?.ProfessionalModule;
+        var module = curriculumPractice?.ProfessionalModule;
         if (module != null)
         {
             var moduleDigits = new string(module.Code.Where(char.IsDigit).ToArray());
@@ -570,10 +570,13 @@ public static class StudentWorkspaceService
         return (kind, index, $"{kind}{index:00}");
     }
 
-    private static ModuleInfo ResolveModule(Practice practice)    {
-        if (practice.Module != null)
+    private static ModuleInfo ResolveModule(Practice practice)
+    {
+        var module = practice.CurriculumPractice?.ProfessionalModule;
+        if (module != null)
         {
-            return new ModuleInfo(practice.Module.Id, practice.Module.Code, practice.Module.Name, practice.Module.Order);
+            return new ModuleInfo(module.Id, module.Code, module.Name,
+                practice.CurriculumPractice?.Order ?? ModuleOrder(module.Code));
         }
 
         var raw = practice.ProfessionalModule?.Trim() ?? "";

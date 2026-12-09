@@ -200,6 +200,10 @@ frontend, а не утверждение, что уже готов весь пе
 | GET/POST | `/contracts/{id}/files` | Файлы / multipart `file` |
 | GET/DELETE | `/contracts/{id}/files/{fileId}` | Удаление: DELETE; скачивание через суффикс `/download` |
 | GET/POST/DELETE | `/contracts/{id}/practices[/{practiceId}]` | Связи с практиками |
+| GET/PUT | `/contracts/{id}/participants` | Список/замена студентов договора (`participantIds`) |
+| GET | `/organizations/{id}/contracts` | Карточка организации и её договоры |
+| GET | `/teachers/{id}/practices` | Карточка преподавателя и его практики |
+| GET | `/students/{id}/practices` | Карточка студента и его участия |
 | GET/POST | `/document-templates/{id}/files` | Файлы / multipart `file` |
 | GET | `/document-templates/{id}/files/{fileId}/download` | Скачать файл |
 | DELETE | `/document-templates/{id}/files/{fileId}` | Удалить файл |
@@ -216,8 +220,33 @@ frontend, а не утверждение, что уже готов весь пе
 professional-modules, practice-types, document-types, curriculum-plans, tasks,
 practice-catalog, document-requirements,
 documents (read-only generic CRUD), contracts, document-templates, notifications,
-audit-logs. Поля форм перечислены в `frontend/src/lib/staff/model.ts`.
+audit-logs. Поля форм перечислены в `apps/student-web/src/lib/staff/model.ts`.
 Названия отчётов: practice-summary, missing-documents, placements, assessments.
+
+## Новые элементы интерфейса (декабрь 2026)
+
+- Карточка организации показывает все реквизиты: полное/краткое наименование,
+  ОГРН/ОГРНИП, ОКПО, ОКВЭД, сайт, почтовый адрес, контактное лицо, реквизиты
+  руководителя и руководителя практики, а также список договоров организации
+  (`GET /organizations/{id}/contracts`).
+- Карточка преподавателя показывает Telegram, WhatsApp и ВКонтакте, а также
+  практики преподавателя (`GET /teachers/{id}/practices`).
+- Карточка студента показывает практики и участия (`GET /students/{id}/practices`).
+- В разделе «Группы» группы раскрываются по одной или все сразу; каждая строка
+  студента ведёт в его карточку.
+- Таблицы с переходом в карточку кликабельны целиком, включая ячейки с документами
+  и ФИО, а не только текст ссылки.
+- В списке студентов периода практики подсказка с документами открывается справа
+  от курсора; строка студента целиком ведёт в карточку участника.
+- Строки документов, у которых документ сдан и бумажный экземпляр сдан/принят,
+  выделяются зелёным в таблицах документов и в подсказке.
+- Создание договора: номер по умолчанию формируется как ДДММГГ (например,
+  `091226`), его можно изменить вручную; выбираются организация, практика и
+  студенты практики чекбоксами. Поиск договоров идёт по номеру, ИНН и названию
+  организации.
+- В настройках колледжа можно менять тип колледжа и вести дополнительный список
+  колледжей. Список колледжей хранится в mock; для `http`-режима его нужно
+  согласовать с backend (сейчас backend хранит одну запись `CollegeSettings`).
 
 ## Что согласовать с backend
 
@@ -242,18 +271,18 @@ audit-logs. Поля форм перечислены в `frontend/src/lib/staff/
 
 ## Файлы для разработчика
 
-- `frontend/src/app/staff` — страницы и адаптивные стили.
-- `frontend/src/components/staff` — оболочка, формы, таблицы и рабочие карточки.
-- `frontend/src/lib/staff/model.ts` — типы, ресурсы, поля, русские названия.
-- `frontend/src/lib/staff/client.ts` — общий HTTP-клиент.
-- `frontend/src/app/api/staff/[...path]/route.ts` — mock/http proxy и cookie.
-- `frontend/src/lib/staff/mock-api.ts` — временные API-операции и права.
-- `frontend/src/lib/staff/mock-store.ts` — демоданные и сохранение JSON.
-- `frontend/src/lib/staff/workbook.ts` — XLSX-шаблон/предпросмотр.
+- `apps/student-web/src/app/staff` — страницы и адаптивные стили.
+- `apps/student-web/src/components/staff` — оболочка, формы, таблицы и рабочие карточки.
+- `apps/student-web/src/lib/staff/model.ts` — типы, ресурсы, поля, русские названия.
+- `apps/student-web/src/lib/staff/client.ts` — общий HTTP-клиент.
+- `apps/student-web/src/app/api/staff/[...path]/route.ts` — mock/http proxy и cookie.
+- `apps/student-web/src/lib/staff/mock-api.ts` — временные API-операции и права.
+- `apps/student-web/src/lib/staff/mock-store.ts` — демоданные и сохранение JSON.
+- `apps/student-web/src/lib/staff/workbook.ts` — XLSX-шаблон/предпросмотр.
 
 ## Проверки и ограничения
 
-Команды: `npm run lint`, `npx tsc --noEmit`, `npm run build` в `frontend`.
+Команды: `npm run lint`, `npx tsc --noEmit`, `npm run build` в `apps/student-web`.
 Нельзя использовать публичные демо-пароли и mock-сессии в production.
 В дереве ExcelJS остаются moderate предупреждения npm audit (glob/archiver/uuid);
 critical предупреждение cross-spawn устранено совместимым `npm audit fix`.

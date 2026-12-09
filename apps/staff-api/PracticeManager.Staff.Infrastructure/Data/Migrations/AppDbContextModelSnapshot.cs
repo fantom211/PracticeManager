@@ -267,6 +267,10 @@ namespace PracticeManager.Staff.Infrastructure.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("city");
 
+                    b.Property<string>("CollegeType")
+                        .HasColumnType("text")
+                        .HasColumnName("college_type");
+
                     b.Property<string>("DirectorActingForm")
                         .IsRequired()
                         .HasColumnType("text")
@@ -512,6 +516,35 @@ namespace PracticeManager.Staff.Infrastructure.Data.Migrations
 
                             t.HasCheckConstraint("ck_contract_files_version", "\"version\" >= 1");
                         });
+                });
+
+            modelBuilder.Entity("PracticeManager.Staff.Domain.Entities.ContractParticipant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ContractId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("contract_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("ParticipantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("participant_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParticipantId");
+
+                    b.HasIndex("ContractId", "ParticipantId")
+                        .IsUnique();
+
+                    b.ToTable("contract_participants", (string)null);
                 });
 
             modelBuilder.Entity("PracticeManager.Staff.Domain.Entities.ContractPremise", b =>
@@ -1191,6 +1224,10 @@ namespace PracticeManager.Staff.Infrastructure.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("ogrn");
 
+                    b.Property<string>("Ogrnip")
+                        .HasColumnType("text")
+                        .HasColumnName("ogrnip");
+
                     b.Property<string>("Okpo")
                         .HasColumnType("text")
                         .HasColumnName("okpo");
@@ -1207,9 +1244,29 @@ namespace PracticeManager.Staff.Infrastructure.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("postal_address");
 
+                    b.Property<string>("PracticeSupervisorEmail")
+                        .HasColumnType("text")
+                        .HasColumnName("practice_supervisor_email");
+
+                    b.Property<string>("PracticeSupervisorFullName")
+                        .HasColumnType("text")
+                        .HasColumnName("practice_supervisor_full_name");
+
+                    b.Property<string>("PracticeSupervisorPhone")
+                        .HasColumnType("text")
+                        .HasColumnName("practice_supervisor_phone");
+
+                    b.Property<string>("PracticeSupervisorPosition")
+                        .HasColumnType("text")
+                        .HasColumnName("practice_supervisor_position");
+
                     b.Property<string>("ShortName")
                         .HasColumnType("text")
                         .HasColumnName("short_name");
+
+                    b.Property<string>("Website")
+                        .HasColumnType("text")
+                        .HasColumnName("website");
 
                     b.HasKey("Id");
 
@@ -1995,6 +2052,18 @@ namespace PracticeManager.Staff.Infrastructure.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("position");
 
+                    b.Property<string>("Telegram")
+                        .HasColumnType("text")
+                        .HasColumnName("telegram");
+
+                    b.Property<string>("Vk")
+                        .HasColumnType("text")
+                        .HasColumnName("vk");
+
+                    b.Property<string>("WhatsApp")
+                        .HasColumnType("text")
+                        .HasColumnName("whatsapp");
+
                     b.HasKey("Id");
 
                     b.ToTable("teachers", (string)null);
@@ -2156,6 +2225,21 @@ namespace PracticeManager.Staff.Infrastructure.Data.Migrations
                         .WithMany()
                         .HasForeignKey("UploadedByUserId")
                         .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("PracticeManager.Staff.Domain.Entities.ContractParticipant", b =>
+                {
+                    b.HasOne("PracticeManager.Staff.Domain.Entities.ContractEntity", null)
+                        .WithMany()
+                        .HasForeignKey("ContractId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("PracticeManager.Staff.Domain.Entities.PracticeParticipant", null)
+                        .WithMany()
+                        .HasForeignKey("ParticipantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PracticeManager.Staff.Domain.Entities.ContractPremise", b =>

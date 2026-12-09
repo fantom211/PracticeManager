@@ -68,6 +68,9 @@ internal sealed class TeacherConfig : IEntityTypeConfiguration<Teacher>
         b.Column(x => x.Position, "position");
         b.Column(x => x.Phone, "phone");
         b.Column(x => x.Email, "email");
+        b.Column(x => x.Telegram, "telegram");
+        b.Column(x => x.WhatsApp, "whatsapp");
+        b.Column(x => x.Vk, "vk");
     }
 }
 
@@ -103,6 +106,12 @@ internal sealed class OrganizationConfig : IEntityTypeConfiguration<Organization
         b.Column(x => x.DirectorShortName, "director_short_name");
         b.Column(x => x.DirectorAuthority, "director_authority");
         b.Column(x => x.DirectorActingForm, "director_acting_form");
+        b.Column(x => x.Ogrnip, "ogrnip");
+        b.Column(x => x.Website, "website");
+        b.Column(x => x.PracticeSupervisorFullName, "practice_supervisor_full_name");
+        b.Column(x => x.PracticeSupervisorPosition, "practice_supervisor_position");
+        b.Column(x => x.PracticeSupervisorPhone, "practice_supervisor_phone");
+        b.Column(x => x.PracticeSupervisorEmail, "practice_supervisor_email");
         b.HasIndex(x => x.Inn);
         b.HasIndex(x => x.Name);
     }

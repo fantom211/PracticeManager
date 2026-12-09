@@ -21,6 +21,7 @@ public interface IReferenceService
     Task DeleteAsync(string entity, Guid id, CancellationToken cancellationToken = default);
     Task<object> GetCollegeSettingsAsync(CancellationToken cancellationToken = default);
     Task<object> UpdateCollegeSettingsAsync(JsonElement body, CancellationToken cancellationToken = default);
+    Task<object> GetContextAsync(string entity, Guid id, CancellationToken cancellationToken = default);
 }
 
 public interface ICurriculumService
@@ -92,6 +93,7 @@ public interface IContractService
     Task<object> GetPreviewValuesAsync(Guid id, CancellationToken cancellationToken = default);
     Task<object> LinkPracticesAsync(Guid id, IReadOnlyList<Guid> practiceIds, CancellationToken cancellationToken = default);
     Task UnlinkPracticeAsync(Guid id, Guid practiceId, CancellationToken cancellationToken = default);
+    Task<object> SetParticipantsAsync(Guid id, IReadOnlyList<Guid> participantIds, CancellationToken cancellationToken = default);
 }
 
 public interface IDocumentTemplateService

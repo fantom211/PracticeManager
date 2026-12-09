@@ -15,6 +15,7 @@ using PracticeManager.Api.Services.DocumentGeneration;
 using PracticeManager.Api.Services.ExternalApis;
 
 var builder = WebApplication.CreateBuilder(args);
+var sharedDatabase = string.Equals(builder.Configuration["Database:Mode"], "shared", StringComparison.OrdinalIgnoreCase);
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
@@ -39,7 +40,12 @@ builder.Services.AddSingleton<DocxTemplateRenderer>();
 builder.Services.AddSingleton<DocumentStatusPolicy>();
 builder.Services.AddScoped<DemoDataSeeder>();
 builder.Services.AddScoped<ExternalWorkspaceSynchronizer>();
-builder.Services.AddHostedService<StudentOutboxDispatcher>();
+if (!sharedDatabase)
+{
+    // In the shared database the staff API stores teaching decisions directly, so the
+    // student service does not need an outbox or per-request snapshot synchronization.
+    builder.Services.AddHostedService<StudentOutboxDispatcher>();
+}
 builder.Services.AddSingleton<StaffAccessToken>();
 builder.Services.AddScoped<StaffApiTransport>();
 builder.Services.AddScoped<MissingStaffApiStubs>();
@@ -73,7 +79,10 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseCors(CorsPolicy);
-app.UseMiddleware<ExternalApisMiddleware>();
+if (!sharedDatabase)
+{
+    app.UseMiddleware<ExternalApisMiddleware>();
+}
 
 if (app.Environment.IsDevelopment())
 {
@@ -91,7 +100,7 @@ app.MapNotificationsEndpoints();
 app.MapWorkspaceEndpoints();
 app.MapIntegrationStubs();
 
-await InitializeDatabaseAsync(app);
+await InitializeDatabaseAsync(app, sharedDatabase);
 
 app.Run();
 
@@ -106,13 +115,39 @@ static HttpMessageHandler ExternalHandler(IServiceProvider services, string name
         : new HttpClientHandler();
 }
 
-static async System.Threading.Tasks.Task InitializeDatabaseAsync(WebApplication app)
+static async System.Threading.Tasks.Task InitializeDatabaseAsync(WebApplication app, bool sharedDatabase)
 {
     using var scope = app.Services.CreateScope();
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-    const int maxAttempts = 10;
+    const int maxAttempts = 20;
+
+    if (sharedDatabase)
+    {
+        // The staff API applies migrations and seeds the shared schema. Wait until the
+        // schema is visible, then never create or seed student-owned tables in this database.
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            try
+            {
+                _ = await db.Practices.AsNoTracking().AnyAsync();
+                logger.LogInformation("Shared database schema is available; student migrations and seeding are skipped.");
+                return;
+            }
+            catch (Exception ex)
+            {
+                if (attempt == maxAttempts)
+                {
+                    throw;
+                }
+
+                logger.LogWarning(ex, "Shared database schema not ready yet, retrying in 3s ({Attempt}/{Max})...", attempt, maxAttempts);
+                await System.Threading.Tasks.Task.Delay(3000);
+            }
+        }
+    }
+
     for (var attempt = 1; attempt <= maxAttempts; attempt++)
     {
         try

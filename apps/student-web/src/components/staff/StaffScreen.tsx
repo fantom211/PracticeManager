@@ -3,23 +3,36 @@
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUpRight,
   BookOpen,
   BriefcaseBusiness,
+  ChevronDown,
+  ChevronRight,
   Download,
   FileCheck2,
   GraduationCap,
   Pencil,
+  Plus,
   Save,
   ShieldCheck,
+  Trash2,
+  Users,
 } from "lucide-react";
-import { resources, statusLabels, text, type Row } from "@/lib/staff/model";
+import {
+  collegeTypes,
+  displayName,
+  resources,
+  statusLabels,
+  text,
+  type Row,
+} from "@/lib/staff/model";
 import { staffFileUrl, staffRequest, toPage } from "@/lib/staff/client";
 import { useStaffUser } from "./StaffShell";
 import {
   Cell,
+  Modal,
   RecordForm,
   ResourceList,
   StaffState,
@@ -30,6 +43,7 @@ import {
 import { StaffDetail } from "./StaffDetail";
 import { PracticeWorkspace } from "./PracticeWorkspace";
 import { DocumentsWorkspace } from "./DocumentsWorkspace";
+import { ContractsWorkspace } from "./ContractsWorkspace";
 
 export function StaffScreen() {
   const params = useParams<{ section: string; segments?: string[] }>();
@@ -51,6 +65,13 @@ export function StaffScreen() {
   if (section === "dashboard") return <Dashboard />;
   if (section === "catalogs") return <Catalogs />;
   if (section === "reports") return <Reports />;
+  if (section === "contracts" && !id) return <ContractsWorkspace />;
+  if (section === "groups" && !id)
+    return user.role === "admin" ? (
+      <Groups />
+    ) : (
+      <StaffState error={new Error("Недостаточно прав.")} />
+    );
   if (section === "settings")
     return user.role === "admin" ? (
       <Settings />
@@ -355,6 +376,155 @@ function Reports() {
   );
 }
 
+function Groups() {
+  const [search, setSearch] = useState("");
+  const [expanded, setExpanded] = useState<string[]>([]);
+  const groups = useQuery({
+    queryKey: ["staff", "groups"],
+    queryFn: async () =>
+      toPage(await staffRequest("groups?pageSize=200")).items,
+  });
+  const students = useQuery({
+    queryKey: ["staff", "groups", "students"],
+    queryFn: async () =>
+      toPage(await staffRequest("students?pageSize=500")).items,
+  });
+  const lookups = useLookups();
+  const studentsOf = (groupId: string) =>
+    (students.data ?? [])
+      .filter((student) => student.groupId === groupId)
+      .sort((a, b) => displayName(a).localeCompare(displayName(b), "ru"));
+  const peopleOf = (groupId: string) =>
+    studentsOf(groupId).filter(
+      (student) =>
+        !search ||
+        displayName(student)
+          .toLocaleLowerCase()
+          .includes(search.toLocaleLowerCase()),
+    );
+  const rows = (groups.data ?? []).filter((group) => {
+    if (!search) return true;
+    if (
+      String(group.name)
+        .toLocaleLowerCase()
+        .includes(search.toLocaleLowerCase())
+    )
+      return true;
+    return peopleOf(group.id).length > 0;
+  });
+  const allExpanded =
+    rows.length > 0 && rows.every((group) => expanded.includes(group.id));
+  return (
+    <>
+      <StaffTitle
+        title="Группы"
+        actions={
+          <button
+            className="btn btn-secondary"
+            disabled={!rows.length}
+            onClick={() =>
+              setExpanded(allExpanded ? [] : rows.map((group) => group.id))
+            }
+          >
+            {allExpanded ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
+            {allExpanded ? "Свернуть все" : "Развернуть все"}
+          </button>
+        }
+      />
+      <div className="staff-toolbar">
+        <input
+          className="input period-search"
+          aria-label="Поиск по группам и студентам"
+          placeholder="Группа или ФИО студента"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      </div>
+      <StaffState
+        loading={groups.isPending || students.isPending}
+        error={groups.error ?? students.error}
+        empty={!rows.length}
+      />
+      <div className="group-list">
+        {rows.map((group) => {
+          const groupMatches =
+            !search ||
+            String(group.name)
+              .toLocaleLowerCase()
+              .includes(search.toLocaleLowerCase());
+          const people = groupMatches ? studentsOf(group.id) : peopleOf(group.id);
+          const open = expanded.includes(group.id) || Boolean(search);
+          const specialty = lookups.data?.specialties?.find(
+            (item) => item.id === group.specialtyId,
+          );
+          return (
+            <section className="group-card" key={group.id}>
+              <button
+                type="button"
+                className="group-card-head"
+                aria-expanded={open}
+                onClick={() =>
+                  setExpanded((ids) =>
+                    ids.includes(group.id)
+                      ? ids.filter((id) => id !== group.id)
+                      : [...ids, group.id],
+                  )
+                }
+              >
+                <span className="group-card-icon">
+                  <Users size={18} />
+                </span>
+                <span className="group-card-title">
+                  <strong>{String(group.name)}</strong>
+                  <span className="text-[12px] text-muted">
+                    {specialty ? displayName(specialty) : "Специальность"} ·{" "}
+                    {String(group.admissionYear)}–{String(group.graduationYear)}
+                  </span>
+                </span>
+                <span className="group-card-count">
+                  {people.length}{" "}
+                  {people.length === 1
+                    ? "студент"
+                    : people.length < 5
+                      ? "студента"
+                      : "студентов"}
+                </span>
+                {open ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+              </button>
+              {open && (
+                <div className="group-students">
+                  {people.length ? (
+                    people.map((student) => (
+                      <Link
+                        key={student.id}
+                        className="group-student-row"
+                        href={`/staff/students/${student.id}`}
+                      >
+                        <span className="group-student-name">
+                          {displayName(student)}
+                        </span>
+                        <span className="text-[12px] text-muted">
+                          {String(student.studentNumber ?? "—")}
+                        </span>
+                        <span className="text-[12px] text-muted">
+                          {String(student.email ?? "")}
+                        </span>
+                        <ArrowUpRight size={15} />
+                      </Link>
+                    ))
+                  ) : (
+                    <p className="group-students-empty">Студентов нет.</p>
+                  )}
+                </div>
+              )}
+            </section>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
 function Settings() {
   const q = useQuery({
     queryKey: ["staff", "settings"],
@@ -378,24 +548,28 @@ function Settings() {
       />
       <StaffState loading={q.isPending} error={q.error} />
       {q.data && (
-        <section className="staff-section">
-          <dl className="staff-facts staff-facts-grid">
-            {[
-              ["fullName", "Полное название"],
-              ["shortName", "Краткое название"],
-              ["city", "Город"],
-              ["legalAddress", "Адрес"],
-              ["directorFullName", "Руководитель"],
-              ["phone", "Телефон"],
-              ["email", "Email"],
-            ].map(([key, label]) => (
-              <div key={key}>
-                <dt>{label}</dt>
-                <dd>{text(q.data?.[key])}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
+        <>
+          <section className="staff-section">
+            <dl className="staff-facts staff-facts-grid">
+              {[
+                ["fullName", "Полное название"],
+                ["shortName", "Краткое название"],
+                ["collegeType", "Тип колледжа"],
+                ["city", "Город"],
+                ["legalAddress", "Адрес"],
+                ["directorFullName", "Руководитель"],
+                ["phone", "Телефон"],
+                ["email", "Email"],
+              ].map(([key, label]) => (
+                <div key={key}>
+                  <dt>{label}</dt>
+                  <dd>{text(q.data?.[key])}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+          <CollegesEditor settings={q.data} />
+        </>
       )}
       {edit && q.data && (
         <RecordForm
@@ -404,22 +578,260 @@ function Settings() {
           method="PATCH"
           initial={q.data}
           fields={[
-            ["fullName", "Полное название"],
-            ["shortName", "Краткое название"],
-            ["city", "Город"],
-            ["legalAddress", "Адрес"],
-            ["directorFullName", "Руководитель"],
-            ["phone", "Телефон"],
-            ["email", "Email"],
-          ].map(([key, label]) => ({
-            key,
-            label,
-            required: key === "fullName",
-          }))}
+            { key: "fullName", label: "Полное название", required: true },
+            { key: "shortName", label: "Краткое название" },
+            {
+              key: "collegeType",
+              label: "Тип колледжа",
+              type: "select",
+              options: collegeTypes,
+            },
+            { key: "city", label: "Город" },
+            { key: "legalAddress", label: "Адрес" },
+            { key: "directorFullName", label: "Руководитель" },
+            { key: "phone", label: "Телефон" },
+            { key: "email", label: "Email", type: "email" },
+          ]}
           onClose={() => setEdit(false)}
         />
       )}
     </>
+  );
+}
+
+function CollegesEditor({ settings }: { settings: Row }) {
+  const cache = useQueryClient();
+  const [editor, setEditor] = useState<Row | "new" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const colleges = Array.isArray(settings.colleges)
+    ? (settings.colleges as Row[])
+    : [];
+  async function persist(next: Row[]) {
+    setBusy(true);
+    setError(null);
+    try {
+      await staffRequest("settings/college", {
+        method: "PATCH",
+        body: JSON.stringify({ colleges: next }),
+      });
+      await cache.invalidateQueries({ queryKey: ["staff", "settings"] });
+      setEditor(null);
+    } catch (reason) {
+      setError((reason as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="staff-section">
+      <div className="staff-section-heading">
+        <h2>Колледжи</h2>
+        <button
+          className="btn btn-primary"
+          onClick={() => {
+            setError(null);
+            setEditor("new");
+          }}
+        >
+          <Plus size={16} />
+          Добавить колледж
+        </button>
+      </div>
+      <p className="text-[13px] text-muted">
+        Основной колледж указан выше. Здесь можно добавить другие колледжи и их
+        типы.
+      </p>
+      <StaffState empty={colleges.length === 0} />
+      <div className="college-list">
+        {colleges.map((college) => (
+          <article className="college-card" key={college.id}>
+            <div className="min-w-0">
+              <strong>{String(college.shortName || college.fullName)}</strong>
+              <p className="text-[12px] text-muted">
+                {String(college.collegeType ?? "Колледж")} ·{" "}
+                {String(college.city ?? "—")}
+              </p>
+              <p className="mt-1 text-[13px]">{String(college.fullName)}</p>
+              <p className="text-[12px] text-muted">
+                {[college.legalAddress, college.phone, college.email]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            </div>
+            <div className="flex gap-1">
+              <button
+                className="icon-btn"
+                title="Изменить колледж"
+                aria-label="Изменить колледж"
+                onClick={() => {
+                  setError(null);
+                  setEditor(college);
+                }}
+              >
+                <Pencil size={16} />
+              </button>
+              <button
+                className="icon-btn text-danger"
+                title="Удалить колледж"
+                aria-label="Удалить колледж"
+                disabled={busy}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      `Удалить колледж «${String(college.fullName)}»?`,
+                    )
+                  )
+                    void persist(colleges.filter((row) => row.id !== college.id));
+                }}
+              >
+                <Trash2 size={16} />
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+      {error && (
+        <p role="alert" className="staff-form-error">
+          {error}
+        </p>
+      )}
+      {editor && (
+        <CollegeForm
+          row={editor === "new" ? undefined : editor}
+          busy={busy}
+          onClose={() => setEditor(null)}
+          onSave={(row) =>
+            persist(
+              editor === "new"
+                ? [...colleges, row]
+                : colleges.map((item) => (item.id === row.id ? row : item)),
+            )
+          }
+        />
+      )}
+    </section>
+  );
+}
+
+function CollegeForm({
+  row,
+  busy,
+  onClose,
+  onSave,
+}: {
+  row?: Row;
+  busy: boolean;
+  onClose: () => void;
+  onSave: (row: Row) => void;
+}) {
+  const [values, setValues] = useState<Record<string, string>>({
+    fullName: String(row?.fullName ?? ""),
+    shortName: String(row?.shortName ?? ""),
+    collegeType: String(row?.collegeType ?? collegeTypes[0]),
+    city: String(row?.city ?? ""),
+    legalAddress: String(row?.legalAddress ?? ""),
+    phone: String(row?.phone ?? ""),
+    email: String(row?.email ?? ""),
+  });
+  const change = (key: string, value: string) =>
+    setValues((current) => ({ ...current, [key]: value }));
+  return (
+    <Modal
+      title={row ? "Изменить колледж" : "Новый колледж"}
+      onClose={onClose}
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSave({
+            ...row,
+            ...values,
+            id: row?.id ?? `college-${Date.now()}`,
+          } as Row);
+        }}
+      >
+        <div className="staff-form-grid">
+          <label className="staff-field wide">
+            <span>Полное название</span>
+            <input
+              className="input"
+              required
+              value={values.fullName}
+              onChange={(event) => change("fullName", event.target.value)}
+            />
+          </label>
+          <label className="staff-field">
+            <span>Краткое название</span>
+            <input
+              className="input"
+              value={values.shortName}
+              onChange={(event) => change("shortName", event.target.value)}
+            />
+          </label>
+          <label className="staff-field">
+            <span>Тип колледжа</span>
+            <select
+              className="input"
+              value={values.collegeType}
+              onChange={(event) => change("collegeType", event.target.value)}
+            >
+              {collegeTypes.map((type) => (
+                <option key={type} value={type}>
+                  {type}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="staff-field">
+            <span>Город</span>
+            <input
+              className="input"
+              value={values.city}
+              onChange={(event) => change("city", event.target.value)}
+            />
+          </label>
+          <label className="staff-field">
+            <span>Адрес</span>
+            <input
+              className="input"
+              value={values.legalAddress}
+              onChange={(event) => change("legalAddress", event.target.value)}
+            />
+          </label>
+          <label className="staff-field">
+            <span>Телефон</span>
+            <input
+              className="input"
+              value={values.phone}
+              onChange={(event) => change("phone", event.target.value)}
+            />
+          </label>
+          <label className="staff-field">
+            <span>Email</span>
+            <input
+              className="input"
+              type="email"
+              value={values.email}
+              onChange={(event) => change("email", event.target.value)}
+            />
+          </label>
+        </div>
+        <div className="staff-modal-footer">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={busy}
+            onClick={onClose}
+          >
+            Отмена
+          </button>
+          <button className="btn btn-primary" disabled={busy}>
+            {busy ? "Сохранение…" : "Сохранить"}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

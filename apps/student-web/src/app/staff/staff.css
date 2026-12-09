@@ -837,9 +837,9 @@
 }
 .student-status-popover {
   display: none;
-  position: absolute;
+  position: fixed;
   left: 0;
-  top: 100%;
+  top: 0;
   width: 550px;
   max-width: calc(100vw - 50px);
   background: #fff;
@@ -847,7 +847,7 @@
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 14px;
-  z-index: 30;
+  z-index: 60;
   max-height: 360px;
   overflow: auto;
 }
@@ -967,3 +967,180 @@
 .task-recipient-list>label+label{border-top:1px solid var(--line-soft)}
 .task-recipient-list>label:hover{background:var(--primary-soft)}.task-recipient-list input{accent-color:var(--primary);flex-shrink:0}
 .task-recipient-search{width:100%}
+
+.staff-table tbody tr.staff-table-row-link {
+  cursor: pointer;
+}
+.staff-table tbody tr.staff-table-row-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.period-student-row-link {
+  cursor: pointer;
+  border-radius: 4px;
+}
+.period-student-row-link:hover {
+  background: #fafcff;
+}
+.period-student-row-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.staff-table tr.student-doc-ready > td {
+  background: #ecfdf5;
+  color: #047857;
+}
+.staff-table tr.student-doc-ready > td:first-child {
+  font-weight: 600;
+}
+.group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.group-card {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  overflow: hidden;
+}
+.group-card-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 16px;
+  background: none;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.group-card-head:hover {
+  background: var(--primary-soft);
+}
+.group-card-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  flex-shrink: 0;
+}
+.group-card-title {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+.group-card-count {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.group-students {
+  border-top: 1px solid var(--line);
+}
+.group-student-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.5fr) 110px minmax(160px, 1fr) 20px;
+  gap: 14px;
+  align-items: center;
+  padding: 11px 18px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.group-student-row + .group-student-row {
+  border-top: 1px solid var(--line-soft);
+}
+.group-student-row:hover {
+  background: #fafcff;
+  color: var(--primary);
+}
+.group-student-name {
+  font-weight: 600;
+}
+.group-students-empty {
+  padding: 14px 18px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.contract-form {
+  align-items: start;
+}
+.contract-number-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.contract-number-row .input {
+  flex: 1;
+  min-width: 0;
+}
+.contract-participants-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 280px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.contract-participants-list label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.contract-participants-list label + label {
+  border-top: 1px solid var(--line-soft);
+}
+.contract-participants-list label:hover {
+  background: var(--primary-soft);
+}
+.contract-participants-list input {
+  accent-color: var(--primary);
+  flex-shrink: 0;
+}
+.contract-participants-list label span:last-child {
+  margin-left: auto;
+}
+.contract-students {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 12px;
+  margin: 0;
+  min-width: 0;
+}
+.contract-students legend {
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.college-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+.college-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+}
+.staff-table tr.student-doc-ready .pill {
+  background: #d1fae5;
+  color: #047857;
+}
+.staff-table tr.student-doc-ready .pill-dot {
+  background: #047857;
+}

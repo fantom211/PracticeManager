@@ -138,7 +138,16 @@ public class CollegeSettings
     public string City { get; set; } = string.Empty;
     public string ProgramLevel { get; set; } = string.Empty;
     public string ProgramKind { get; set; } = string.Empty;
+    public string? CollegeType { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
+}
+
+public class ContractParticipant
+{
+    public Guid Id { get; set; }
+    public Guid ContractId { get; set; }
+    public Guid ParticipantId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
 }
 
 public class Counter

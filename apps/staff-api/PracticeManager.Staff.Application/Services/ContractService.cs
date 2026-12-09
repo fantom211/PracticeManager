@@ -51,7 +51,15 @@ public sealed class ContractService : IContractService
         if (filters.TryGetValue("number", out var number) && !string.IsNullOrWhiteSpace(number)) query = query.Where(c => c.Number.Contains(number));
         if (filters.TryGetValue("practiceId", out var practice) && Guid.TryParse(practice, out var pid))
             query = query.Where(c => _db.PracticeContracts.Any(l => l.ContractId == c.Id && l.PracticeId == pid));
-        if (!string.IsNullOrWhiteSpace(paging.Search)) query = query.Where(c => c.Number.Contains(paging.Search));
+        if (filters.TryGetValue("inn", out var inn) && !string.IsNullOrWhiteSpace(inn))
+            query = query.Where(c => _db.Organizations.Any(o => o.Id == c.OrganizationId && o.Inn != null && o.Inn.Contains(inn)));
+        if (filters.TryGetValue("organizationName", out var orgName) && !string.IsNullOrWhiteSpace(orgName))
+            query = query.Where(c => _db.Organizations.Any(o => o.Id == c.OrganizationId &&
+                ((o.Name != null && o.Name.Contains(orgName)) || (o.FullName != null && o.FullName.Contains(orgName)))));
+        if (!string.IsNullOrWhiteSpace(paging.Search))
+            query = query.Where(c => c.Number.Contains(paging.Search)
+                || _db.Organizations.Any(o => o.Id == c.OrganizationId &&
+                    ((o.Name != null && o.Name.Contains(paging.Search)) || (o.FullName != null && o.FullName.Contains(paging.Search)) || (o.Inn != null && o.Inn.Contains(paging.Search)))));
         var total = await query.CountAsync(cancellationToken);
         var items = await query.OrderByDescending(c => c.ValidFrom).Skip(paging.Skip).Take(paging.Take).Cast<object>().ToListAsync(cancellationToken);
         return new PagedResult<object>(items, Math.Max(paging.Page, 1), paging.Take, total);
@@ -67,7 +75,20 @@ public sealed class ContractService : IContractService
         var practiceIds = await _db.PracticeContracts.AsNoTracking().Where(l => l.ContractId == id).Select(l => l.PracticeId).ToListAsync(cancellationToken);
         var practices = await _db.Practices.AsNoTracking().Where(p => practiceIds.Contains(p.Id)).ToListAsync(cancellationToken);
         var organization = await _db.Organizations.AsNoTracking().FirstOrDefaultAsync(o => o.Id == contract.OrganizationId, cancellationToken);
-        return new { contract, organization, premises, files, practices, statusLabel = StatusLabel(contract.Status) };
+        var participantRows = await (from cp in _db.ContractParticipants.AsNoTracking()
+                                      join p in _db.PracticeParticipants.AsNoTracking() on cp.ParticipantId equals p.Id
+                                      join s in _db.Students.AsNoTracking() on p.StudentId equals s.Id
+                                      join pr in _db.Practices.AsNoTracking() on p.PracticeId equals pr.Id
+                                      where cp.ContractId == id
+                                      select new { p.Id, p.PracticeId, PracticeName = pr.Name, s.LastName, s.FirstName, s.MiddleName, p.Status, p.ProgressPercent })
+            .ToListAsync(cancellationToken);
+        var participants = participantRows.Select(r => new
+        {
+            r.Id, r.PracticeId, r.PracticeName,
+            fullName = string.Join(" ", new[] { r.LastName, r.FirstName, r.MiddleName }.Where(x => !string.IsNullOrWhiteSpace(x))),
+            r.Status, r.ProgressPercent
+        }).ToList();
+        return new { contract, organization, premises, files, practices, participants, statusLabel = StatusLabel(contract.Status) };
     }
 
     public async Task<object> CreateAsync(JsonElement body, CancellationToken cancellationToken = default)
@@ -90,9 +111,64 @@ public sealed class ContractService : IContractService
             throw Errors.Conflict("Договор с таким номером уже существует для организации");
 
         _db.Contracts.Add(contract);
+        var practiceIds = JsonMapper.GuidList(body, "practiceIds");
+        var participantIds = JsonMapper.GuidList(body, "participantIds");
+        var studentIds = JsonMapper.GuidList(body, "studentIds");
+        if (participantIds.Count + studentIds.Count > 0 && practiceIds.Count == 0)
+            throw Errors.BadRequest("Сначала выберите практику договора, затем студентов");
+        var linkedPractices = await LinkPracticesCoreAsync(contract.Id, practiceIds, cancellationToken);
         await ReplacePremisesAsync(contract.Id, body, cancellationToken);
+        await AddParticipantsCoreAsync(contract.Id, linkedPractices, participantIds, studentIds, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
         return await GetAsync(contract.Id, cancellationToken);
+    }
+
+    public async Task<object> SetParticipantsAsync(Guid id, IReadOnlyList<Guid> participantIds, CancellationToken cancellationToken = default)
+    {
+        RequireAdmin();
+        var contract = await _db.Contracts.FindAsync([id], cancellationToken) ?? throw Errors.NotFound("Договор не найден");
+        if (contract.Status is not (ContractStatus.draft or ContractStatus.onApproval))
+            throw Errors.Conflict("Состав студентов можно менять только до активации договора");
+        var practiceIds = await _db.PracticeContracts.Where(l => l.ContractId == id).Select(l => l.PracticeId).ToListAsync(cancellationToken);
+        if (practiceIds.Count == 0) throw Errors.Unprocessable("Сначала свяжите договор с практикой");
+        var existing = await _db.ContractParticipants.Where(cp => cp.ContractId == id).ToListAsync(cancellationToken);
+        _db.ContractParticipants.RemoveRange(existing);
+        await AddParticipantsCoreAsync(id, practiceIds, participantIds, [], cancellationToken);
+        await _db.SaveChangesAsync(cancellationToken);
+        return await GetAsync(id, cancellationToken);
+    }
+
+    private async Task<List<Guid>> LinkPracticesCoreAsync(Guid contractId, IReadOnlyList<Guid> practiceIds, CancellationToken ct)
+    {
+        if (practiceIds.Count == 0) return [];
+        var practices = await _db.Practices.Where(p => practiceIds.Contains(p.Id)).ToListAsync(ct);
+        if (practices.Count != practiceIds.Distinct().Count()) throw Errors.Unprocessable("Среди выбранных практик есть несуществующие");
+        foreach (var practice in practices)
+        {
+            if (await _db.PracticeContracts.AnyAsync(l => l.ContractId == contractId && l.PracticeId == practice.Id, ct)) continue;
+            _db.PracticeContracts.Add(new PracticeContract { PracticeId = practice.Id, ContractId = contractId, CreatedAt = _clock.GetUtcNow() });
+        }
+        return practices.Select(p => p.Id).ToList();
+    }
+
+    private async Task AddParticipantsCoreAsync(Guid contractId, IReadOnlyList<Guid> practiceIds, IReadOnlyList<Guid> participantIds, IReadOnlyList<Guid> studentIds, CancellationToken ct)
+    {
+        if (participantIds.Count + studentIds.Count == 0) return;
+        var participants = await _db.PracticeParticipants
+            .Where(p => participantIds.Contains(p.Id) || (studentIds.Contains(p.StudentId) && practiceIds.Contains(p.PracticeId)))
+            .ToListAsync(ct);
+        var selected = participants.GroupBy(p => p.Id).Select(g => g.First()).ToList();
+        if (selected.Count == 0) throw Errors.Unprocessable("Среди выбранных студентов нет участников практики");
+        var foreign = selected.Where(p => !practiceIds.Contains(p.PracticeId)).Select(p => p.Id).ToList();
+        if (foreign.Count > 0) throw Errors.Unprocessable("Студенты должны быть участниками практик договора");
+        foreach (var participant in selected)
+        {
+            if (await _db.ContractParticipants.AnyAsync(cp => cp.ContractId == contractId && cp.ParticipantId == participant.Id, ct)) continue;
+            _db.ContractParticipants.Add(new ContractParticipant
+            {
+                Id = Guid.NewGuid(), ContractId = contractId, ParticipantId = participant.Id, CreatedAt = _clock.GetUtcNow()
+            });
+        }
     }
 
     public async Task<object> UpdateAsync(Guid id, JsonElement body, CancellationToken cancellationToken = default)
@@ -306,13 +382,7 @@ public sealed class ContractService : IContractService
         RequireAdmin();
         _ = await _db.Contracts.FindAsync([id], cancellationToken) ?? throw Errors.NotFound("Договор не найден");
         if (practiceIds.Count == 0) throw Errors.BadRequest("Укажите хотя бы одну практику");
-        var practices = await _db.Practices.Where(p => practiceIds.Contains(p.Id)).ToListAsync(cancellationToken);
-        if (practices.Count != practiceIds.Distinct().Count()) throw Errors.Unprocessable("Одна или несколько практик не найдены");
-        foreach (var practice in practices)
-        {
-            if (await _db.PracticeContracts.AnyAsync(l => l.ContractId == id && l.PracticeId == practice.Id, cancellationToken)) continue;
-            _db.PracticeContracts.Add(new PracticeContract { PracticeId = practice.Id, ContractId = id, CreatedAt = _clock.GetUtcNow() });
-        }
+        await LinkPracticesCoreAsync(id, practiceIds, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
         return await GetAsync(id, cancellationToken);
     }

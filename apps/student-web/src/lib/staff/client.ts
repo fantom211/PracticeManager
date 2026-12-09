@@ -62,6 +62,7 @@ export function recordFrom(data: Record<string, Value>, resource: string): Row {
     "curriculum-plans": "plan",
     "document-templates": "template",
     participants: "participant",
+    contracts: "contract",
   };
   const value = data[keys[resource]];
   return (

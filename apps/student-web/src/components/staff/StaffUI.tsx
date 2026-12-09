@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
@@ -175,6 +175,7 @@ export function StaffTable({
   actions?: (row: Row) => ReactNode;
 }) {
   const lookups = useLookups();
+  const router = useRouter();
   return (
     <div className="staff-table-wrap">
       <table className="staff-table">
@@ -194,7 +195,34 @@ export function StaffTable({
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.id}>
+            <tr
+              key={row.id}
+              className={href ? "staff-table-row-link" : undefined}
+              role={href ? "link" : undefined}
+              tabIndex={href ? 0 : undefined}
+              onClick={(event) => {
+                if (!href) return;
+                const target = event.target as HTMLElement;
+                if (
+                  target.closest(
+                    "a,button,input,select,textarea,label,[role='button']",
+                  )
+                )
+                  return;
+                router.push(href(row));
+              }}
+              onKeyDown={(event) => {
+                if (!href) return;
+                if (event.key !== "Enter" && event.key !== " ") return;
+                const target = event.target as HTMLElement;
+                if (
+                  target.closest("a,button,input,select,textarea,label")
+                )
+                  return;
+                event.preventDefault();
+                router.push(href(row));
+              }}
+            >
               {columns.map((key, index) => (
                 <td key={key}>
                   {index === 0 && href ? (

@@ -3,8 +3,11 @@ using PracticeManager.Api.Domain.Entities;
 
 namespace PracticeManager.Api.Data;
 
-public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+public class AppDbContext(DbContextOptions<AppDbContext> options, IConfiguration? configuration = null) : DbContext(options)
 {
+    private readonly bool _sharedSchema = string.Equals(
+        configuration?["Database:Mode"], "shared", StringComparison.OrdinalIgnoreCase);
+
     public DbSet<Specialty> Specialties => Set<Specialty>();
     public DbSet<StudentGroup> StudentGroups => Set<StudentGroup>();
     public DbSet<Student> Students => Set<Student>();
@@ -34,13 +37,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<StudentOutboxMessage>(e =>
+        if (!_sharedSchema)
         {
-            e.ToTable("student_outbox_messages");
-            e.HasKey(x => x.Id);
-            e.Property(x => x.Payload).HasColumnType("jsonb").IsRequired();
-            e.HasIndex(x => new { x.DeliveredAt, x.NextAttemptAt });
-        });
+            modelBuilder.Entity<StudentOutboxMessage>(e =>
+            {
+                e.ToTable("student_outbox_messages");
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Payload).HasColumnType("jsonb").IsRequired();
+                e.HasIndex(x => new { x.DeliveredAt, x.NextAttemptAt });
+            });
+        }
         modelBuilder.Entity<Specialty>(e =>
         {
             e.ToTable("specialties");
@@ -329,5 +335,26 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Link).HasMaxLength(512);
             e.HasOne(x => x.Student).WithMany(x => x.Notifications).HasForeignKey(x => x.StudentId);
         });
+
+        if (_sharedSchema)
+        {
+            // The staff API owns the schema. These properties either do not exist there or
+            // duplicate columns that are supplied by the staff model.
+            modelBuilder.Ignore<StudentOutboxMessage>();
+            modelBuilder.Entity<Practice>()
+                .Ignore(x => x.Module)
+                .Ignore(x => x.ProfessionalModuleId)
+                .Ignore(x => x.Status);
+            modelBuilder.Entity<ProfessionalModule>()
+                .Ignore(x => x.Curriculum)
+                .Ignore(x => x.Order)
+                .Ignore(x => x.PracticeInstances);
+            modelBuilder.Entity<Curriculum>()
+                .Ignore(x => x.Modules)
+                .Ignore(x => x.GraduationYear);
+            modelBuilder.Entity<DocumentType>().Ignore(x => x.GenerationEnabled);
+
+            SharedSchemaMapping.Apply(modelBuilder);
+        }
     }
 }

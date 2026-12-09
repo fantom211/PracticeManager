@@ -8,6 +8,7 @@ import { Check, Plus, Send, Play, Trash2 } from "lucide-react";
 import { staffRequest } from "@/lib/staff/client";
 import {
   displayName,
+  documentReady,
   extraFields,
   resources,
   text,
@@ -403,6 +404,7 @@ function Students({
   practice: Row;
   stage: Row;
 }) {
+  const router = useRouter();
   const [group, setGroup] = useState(""),
     [status, setStatus] = useState(""),
     [sort, setSort] = useState("name"),
@@ -485,12 +487,19 @@ function Students({
       </div>
       <div className="period-students">
         {people.map((p) => (
-          <div key={p.id} className="period-student-row">
-            <StudentPopover
-              participant={p}
-              documents={docs(p)}
-              stageId={stage.id}
-            />
+          <div
+            key={p.id}
+            className="period-student-row period-student-row-link"
+            role="link"
+            tabIndex={0}
+            onClick={() => router.push(`/staff/participants/${p.id}`)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" && event.key !== " ") return;
+              event.preventDefault();
+              router.push(`/staff/participants/${p.id}`);
+            }}
+          >
+            <StudentPopover participant={p} documents={docs(p)} />
             <span>{groupName(data, p.groupId)}</span>
             <Pill value={complete(p) ? "completed" : "inProgress"} />
             <span className="text-[12px] text-muted">
@@ -508,24 +517,34 @@ function Students({
 function StudentPopover({
   participant,
   documents,
-  stageId,
 }: {
   participant: Row;
   documents: Row[];
-  stageId: string;
 }) {
+  const [position, setPosition] = useState<{ left: number; top: number }>();
+  const follow = (event: React.MouseEvent) => {
+    const width = 570;
+    setPosition({
+      left: Math.max(8, Math.min(event.clientX + 16, window.innerWidth - width)),
+      top: Math.max(8, event.clientY + 12),
+    });
+  };
   return (
-    <div className="student-popover-anchor">
-      <Link
-        href={`/staff/participants/${participant.id}?tab=documents&stageId=${stageId}`}
-        className="staff-row-link"
+    <div
+      className="student-popover-anchor"
+      onMouseEnter={follow}
+      onMouseMove={follow}
+      onMouseLeave={() => setPosition(undefined)}
+    >
+      <span className="staff-row-link">{String(participant.studentName)}</span>
+      <div
+        className="student-status-popover"
+        role="tooltip"
+        style={position}
       >
-        {String(participant.studentName)}
-      </Link>
-      <div className="student-status-popover" role="tooltip">
         <strong>{String(participant.studentName)}</strong>
         <div className="staff-table-wrap">
-          <table className="staff-table">
+          <table className="staff-table student-document-table">
             <thead>
               <tr>
                 <th>Документ</th>
@@ -534,17 +553,23 @@ function StudentPopover({
               </tr>
             </thead>
             <tbody>
-              {documents.map((d) => (
-                <tr key={d.id}>
-                  <td>{String(d.name)}</td>
-                  <td>
-                    <Pill value={d.status} />
-                  </td>
-                  <td>
-                    <Pill value={d.printStatus} />
-                  </td>
-                </tr>
-              ))}
+              {documents.map((d) => {
+                const ready = documentReady(d);
+                return (
+                  <tr
+                    key={d.id}
+                    className={ready ? "student-doc-ready" : undefined}
+                  >
+                    <td>{String(d.name)}</td>
+                    <td>
+                      <Pill value={d.status} />
+                    </td>
+                    <td>
+                      <Pill value={d.printStatus} />
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

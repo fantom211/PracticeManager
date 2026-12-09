@@ -103,4 +103,9 @@ public sealed class ContractsController : StaffControllerBase
         await _service.UnlinkPracticeAsync(id, practiceId, cancellationToken);
         return NoContent();
     }
+
+    /// <summary>Replaces the students attached to a contract.</summary>
+    [HttpPut("api/v1/contracts/{id:guid}/participants")]
+    public async Task<IActionResult> SetParticipants(Guid id, [FromBody] JsonElement body, CancellationToken cancellationToken)
+        => Ok(await _service.SetParticipantsAsync(id, JsonMapper.GuidList(body, "participantIds"), cancellationToken));
 }
